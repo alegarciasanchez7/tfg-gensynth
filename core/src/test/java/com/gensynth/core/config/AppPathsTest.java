@@ -38,6 +38,7 @@ public class AppPathsTest {
         assertEquals(Paths.get(WORK_DIR, "plugins"), paths.pluginsDir());
         assertEquals(Paths.get(WORK_DIR, "state"), paths.stateDir());
         assertEquals(Paths.get(WORK_DIR, "jcef-bundle"), paths.jcefDir());
+        assertEquals(Paths.get(WORK_DIR, "logs"), paths.logsDir());
         assertEquals(Paths.get(WORK_DIR), paths.outputsHome());
         assertEquals(Paths.get(WORK_DIR, "lib", "shared"), paths.sharedLibsDir());
     }
@@ -87,6 +88,7 @@ public class AppPathsTest {
         AppPaths paths = resolve("Mac OS X", Map.of(), installed());
 
         assertEquals(Paths.get(HOME, "Library", "Application Support", "GenSynth"), paths.dataHome());
+        assertEquals(Paths.get(HOME, "Library", "Application Support", "GenSynth", "logs"), paths.logsDir());
     }
 
     @Test

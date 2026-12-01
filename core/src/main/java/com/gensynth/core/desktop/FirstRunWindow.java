@@ -112,7 +112,13 @@ final class FirstRunWindow {
         return retry.get();
     }
 
-    private static void runOnSwingThread(Runnable action) {
+    /**
+     * Runs the action on the Swing thread and waits for it.
+     *
+     * @param action what to run
+     * @throws IllegalStateException if the action fails
+     */
+    static void runOnSwingThread(Runnable action) {
         if (SwingUtilities.isEventDispatchThread()) {
             action.run();
             return;

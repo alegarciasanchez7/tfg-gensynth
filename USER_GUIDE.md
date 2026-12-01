@@ -110,9 +110,13 @@ Versions before 0.5.2 do not have this feature: install 0.5.2 by hand once.
 |---|---|---|
 | Plugins, autosave, embedded browser and downloaded updates | Windows: `%LOCALAPPDATA%\GenSynth`<br>Linux: `~/.local/share/gensynth`<br>macOS: `~/Library/Application Support/GenSynth` | `core/` |
 | Generated files (`OUTPUT_FILES_<date>`) | `~/GenSynth` in your user folder (on Windows, `C:\Users\<you>\GenSynth`) | `core/` |
+| Logs (`desktop.log` for the window, `cli.log` for the command line) | `logs` inside the data folder (first row) | `core/logs` |
 
 You can choose another folder for the generated files in **Settings → Save & Storage → Output
 folder** (see [Settings](#settings)). Uninstalling GenSynth does not delete these folders.
+
+`desktop.log` holds the log of the last time the window was open, and `desktop.previous.log` the
+one of the time before. Attach them when you report a problem.
 
 ### Connectors included
 
@@ -1802,6 +1806,7 @@ more detail. It only takes a couple of minutes, and it helps to improve the tool
 |---|---|
 | After updating on Fedora or openSUSE, GenSynth is no longer in the applications menu | GenSynth is still installed (`/opt/gensynth`): the update script of 0.6.0 and earlier removed its menu entry. Add it again with `sudo xdg-desktop-menu install /opt/gensynth/lib/gensynth-GenSynth.desktop && sudo xdg-mime install /opt/gensynth/lib/gensynth-GenSynth-MimeInfo.xml`, then log out and in. Later versions keep it when they update. |
 | The window shows *Something went wrong* with a **Reload** button | The interface hit an unexpected error; it is written to the log. Click **Reload**: the project stays in GenSynth, but save it first if you can. |
+| A message says *"GenSynth could not open its window and will close"* | The window could not show the embedded browser. The message gives the cause and the path of `desktop.log` (see [Where GenSynth keeps its files](#where-gensynth-keeps-its-files)): send that file when you report the problem. |
 | The first start shows *"GenSynth could not set up its embedded browser"* | The embedded browser could not be downloaded. Check your internet connection (and proxy or firewall) and click **Retry**. |
 | The logs show *Invalid connector configuration…* when starting a group | A required connector field is empty or invalid; the message says which one. |
 | A plugin is rejected as "built for the legacy plugin API" | The plugin was built for another plugin API; it must be rebuilt by its author. |

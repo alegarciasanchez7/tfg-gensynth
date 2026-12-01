@@ -24,6 +24,18 @@ public class MainFrame extends JFrame {
     private static final Logger logger = LoggerFactory.getLogger(MainFrame.class);
     private static final AtomicReference<MainFrame> activeFrame = new AtomicReference<>();
     private static volatile boolean restarting = false;
+    /** Told each time the interface finishes loading in the window; null when nobody listens. */
+    private static final AtomicReference<Runnable> pageLoadedHandler = new AtomicReference<>();
+
+    /**
+     * Sets who is told each time the interface finishes loading in the window, the sign that the
+     * embedded browser works.
+     *
+     * @param handler called from the browser's thread after each load of the interface
+     */
+    public static void setPageLoadedHandler(Runnable handler) {
+        pageLoadedHandler.set(handler);
+    }
 
     public static void setRestarting(boolean value) {
         restarting = value;
@@ -175,6 +187,14 @@ public class MainFrame extends JFrame {
                         "  } " +
                         "};";
                     browser.executeJavaScript(script, frame.getURL(), 0);
+                }
+            }
+
+            @Override
+            public void onLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) {
+                Runnable handler = pageLoadedHandler.get();
+                if (frame.isMain() && handler != null) {
+                    handler.run();
                 }
             }
         });
