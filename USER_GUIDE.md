@@ -306,6 +306,7 @@ Click a group to open its workspace:
 | **Group Name** | Name of the group. It is also the sub-folder used by File Output. |
 | **Output Mode** | **Parallel** (default) or **Sequential**, see below. Applies the next time the group starts. |
 | **Sequential Order** | Only for sequential groups: **Flow order**, **Random** or **First generated**, see below. Applies the next time the group starts. |
+| **Start Delay (ticks)** | Ticks the group waits after **START** before sending its first messages: with 5, a group started on tick 1 sends for the first time on tick 6, and its *Every N ticks* and event loss count from that tick. 0 (default) sends on the first tick. It is waited when the group starts, not when it resumes after **PAUSE**. Applies the next time the group starts. |
 | **Description** | Free text for your own notes. |
 | **Flows in this group** | Click a flow to open it. The number on the left is its position; the ↑ / ↓ arrows move it. The order is also the order of the flows in the left panel and, with **Flow order**, the order in which a sequential group sends. It applies at once, even while the group runs. |
 | **Discard** / **Delete** | Revert the unsaved changes of the group / delete it with all its flows. |
@@ -325,6 +326,23 @@ Click a group to open its workspace:
 | **Random** | In a new random order on every tick. | Rules that must not depend on which device reports first. |
 | **First generated** | As soon as each one is ready: the flows generate at the same time and the fastest one is sent first. A flow still generating when its next tick arrives skips that tick. | Arrival order driven by generation time, like real devices. `{{n}}` may then arrive out of order. |
 
+### How the groups run together
+
+**Settings → Simulation → Groups run** decides how the groups relate to each other on each tick
+(saved with the project, applied at once, even while the simulation runs):
+
+| Groups run | Behaviour |
+|---|---|
+| **Parallel** (default) | Every group sends on its own, without waiting for the others, as before 0.6.2. |
+| **Sequential** | On each tick the groups send one after another, in the order of the group list: a group starts the messages of a tick only once every message of the group above it for that tick has been sent (or dropped by event loss, or failed). Inside each group its **Output Mode** still applies: a Parallel group sends its flows at once, a Sequential one in its **Sequential Order**. |
+
+Change the order of the groups with **Move up** / **Move down** in the [group menu](#group-menu-)
+(it is saved with the project). With **Groups run: Sequential**, a slow group delays the groups
+below it: if more than 16 ticks are waiting, the next tick is skipped for every flow (the log
+warns, as with a slow flow). Combine it with the **Start Delay** of each group to make one group
+begin some ticks after another, for example a group of alarms that starts 10 ticks after the
+sensors.
+
 ### Group menu (⋮)
 
 | Action | What it does |
@@ -332,6 +350,7 @@ Click a group to open its workspace:
 | **Lock group** / **Unlock group** | Lock disables every flow of the group: while the simulation runs, they stop generating messages, and the group workspace shows a **LOCKED** badge instead of its run status. A group locked when you click **START** does not open its connectors, so it creates no output file. Unlock enables the flows again, even while the simulation runs. Useful to silence a site without deleting it. |
 | **Clone group** | Creates copies of the group with all its flows (same flow names and settings, event loss included), their LOCAL variables and the GROUP variables. The group names follow a [naming pattern](#naming-patterns). |
 | **Repeater** | Creates several new flows at once in this group, see below. |
+| **Move up** / **Move down** | Changes the position of the group in the list, which is the order in which the groups send when **Groups run** is **Sequential** (see [How the groups run together](#how-the-groups-run-together)). Applies at once. |
 | **Delete group** | Deletes the group and its flows (also available with right-click). |
 
 ### Repeater
@@ -612,8 +631,9 @@ to a file, and [RabbitMQ](#rabbitmq-connector-built-in).
 
 | Field | What it does | Default |
 |---|---|---|
-| **Output directory** | Optional. When empty, files go to the folder of the current session, `OUTPUT_FILES_<date>/`, inside the **Output folder** of [Settings](#settings) (see [Where GenSynth keeps its files](#where-gensynth-keeps-its-files)). A sub-folder with the group name is always added. | Session folder |
-| **File name** | Optional. When empty, the flow name is used. The extension is added automatically. | Flow name |
+| **Output directory** | Optional. When empty, files go to the folder of the current session, `OUTPUT_FILES_<date>/`, inside the **Output folder** of [Settings](#settings) (see [Where GenSynth keeps its files](#where-gensynth-keeps-its-files)). A sub-folder with the group name is added, unless **Share file** is on. | Session folder |
+| **File name** | Optional. When empty, the flow name is used. The date and time the file is created and the extension are added automatically. | Flow name |
+| **Share file** | Lets several flows write to one file, see [Several flows in one file](#several-flows-in-one-file). | No |
 
 The file follows the **Message Format** of the flow (the highlighted button above the editor):
 
@@ -624,24 +644,47 @@ The file follows the **Message Format** of the flow (the highlighted button abov
 | **CSV** | `.csv`: one message per line |
 | **PLAIN** | `.txt`: one message per line |
 
-For example, with PLAIN a flow *Sensor 1* in group *Plant A* writes to
-`~/GenSynth/OUTPUT_FILES_<date>/Plant_A/Sensor_1.txt` (characters other than letters, digits, `.`,
-`_` and `-` become `_`).
+For example, with PLAIN a flow *Sensor 1* in group *Plant A* started on 30 November 2026 at
+21:05:12 writes to `~/GenSynth/OUTPUT_FILES_<date>/Plant_A/Sensor_1_2026-11-30_21-05-12.txt`
+(characters other than letters, digits, `.`, `_` and `-` become `_`).
 
 Good to know:
 
-- Every **START** creates a new session folder, so each run has its own files.
-- Two flows cannot write to the same file at once. Names that turn into the same file name
-  (*Sensor 1* and *Sensor_1*), two flows with the same **File name**, or groups that map to the
-  same folder (*Plant A* and *Plant_A*) make the second flow fail to start with *File "…" is
-  already used by another flow*; give it a different name or **File name**.
-- With JSON the `[` … `]` is closed when you click **STOP**. If you set an **Output directory**, a
-  new run appends a second array to the same file; use PLAIN text if you want a file you can keep
-  appending to.
+- Every run writes **new files**: the name carries the date and time the file was created, so
+  starting again (a group, or the whole simulation) never adds to the file of an earlier run,
+  even with a fixed **Output directory**. Two files created in the same second get `_2`, `_3`…
+  Every **START** of the whole simulation also creates a new session folder.
+- Two flows cannot write to the same file at once unless both turn on **Share file**. Names that
+  turn into the same file name (*Sensor 1* and *Sensor_1*), two flows with the same **File name**,
+  or groups that map to the same folder (*Plant A* and *Plant_A*) make the second flow fail to
+  start with *File "…" is already used by another flow*; give it a different name or **File
+  name**.
+- With JSON the `[` … `]` is closed when you click **STOP**.
 - CSV writes each message as one line and adds no header: write the header yourself if your tool
   needs one.
 - The file format is set when the flow starts: after changing the Message Format of a running
   flow, stop and start its group to write the new kind of file.
+
+#### Several flows in one file
+
+To collect the messages of several flows in one file, give them the same **File name** (and the
+same **Output directory**, or none) and turn on **Share file** in all of them. The flows can be in
+different groups: a shared file goes straight into the output folder, without the group
+sub-folder, for example `~/GenSynth/OUTPUT_FILES_<date>/readings_2026-11-30_21-05-12.json`. The
+first flow to start creates it, and the flows that start later write to that same file.
+
+- The file is opened once for all of them and closed when the last one stops, so a JSON file is
+  still one array and an XML file one `<dataset>`.
+- The flows need the same **Message Format**: one that shares *readings* in another format fails
+  to start with *File "…" is shared by flows whose Message Format is JSON*. In CSV they also need
+  the same number of columns: a message with other columns is not written and counts as a
+  **fail** (*Message not written: it has 2 CSV columns, but the shared file … has 3*).
+- If only some of the flows turn it on, the first one to start writes the file and the others
+  fail with *turn on Share file in every flow that writes it*.
+- Order of the lines: the flows of a **Parallel** group write in the order their messages are
+  ready, so the lines of one tick may come in any order; a **Sequential** group writes them in its
+  **Sequential Order**; with **Groups run: Sequential** the lines of one group come before those of
+  the next one on each tick (see [How the groups run together](#how-the-groups-run-together)).
 
 ### Connector catalog
 
@@ -717,6 +760,11 @@ Good to know:
   device ID in the message with `{{flow.name}}`.
 - Before 0.6.0 the queue was optional and the exchange required. A project that only set an
   exchange and a routing key now asks for a **Queue**: the flow shows the error when you open it.
+- **Several flows can send to the same queue**: give them the same **Queue** (and the same
+  exchange settings, if any). Each flow opens its own connection and the broker keeps every
+  message in the queue; stopping one flow does not affect the others. Give them the same
+  **Message Format** so the consumer receives one kind of message. The messages of one tick arrive
+  in the order explained for [shared files](#several-flows-in-one-file).
 
 ---
 
@@ -757,6 +805,7 @@ this device* or *Saved with the project*.
 | | **Output folder** | Where every **START** creates its `OUTPUT_FILES_<date>` folder. Type a full path or click **Browse**; **Default** goes back to the default folder. It must be a folder you can write in; the change applies from the next START. The **Output directory** of a File Output flow overrides it. | `~/GenSynth` |
 | **Simulation** (project) | **Tick mode** | **Fixed period** or **As Fast As You Can**. | Fixed period |
 | | Period value and unit | Length of a tick. | 1 Seconds |
+| | **Groups run** | **Parallel** or **Sequential**, see [How the groups run together](#how-the-groups-run-together). | Parallel |
 | **About & Updates** (device) | **Check now** | Checks whether a newer version exists; if it does, offers **Update now** and **Release notes** (see [Updating](#updating)). Only in the installed desktop app. | — |
 | | **Check for updates at startup** | Shows a notice when a new version is published. It never installs by itself. | On |
 
@@ -1601,7 +1650,9 @@ Clone the whole group to replicate a site with all its devices.
   to edit and save. If GenSynth is already open, the project opens in that window, asking first
   if there are unsaved changes.
 - A `*` next to the project name (and next to a group, flow or variable) means there are unsaved
-  changes; GenSynth asks before closing or opening another project.
+  changes; GenSynth asks before closing or opening another project. Closing the window with
+  unsaved changes shows **Close GenSynth**: **Save & Continue** saves and closes, **Discard
+  Changes** closes without saving and **Cancel** keeps the window open.
 - **Discard** (or `Ctrl + Z`) reverts the selected item to its last saved state.
 - **Auto-save** can be enabled in **Settings → Save & Storage**: it saves the open file every N
   seconds while there are changes.
@@ -1643,11 +1694,12 @@ Bye.
 |---|---|
 | `start <file.gsynth>` / `start <id>` | Starts every group of the project. Relative paths start at the current folder; `~` is your user folder; quote paths with spaces. With the id of a stopped simulation, starts that file again. |
 | `edit <file.gsynth>` / `edit new` | Opens the project, or a new one, in the GenSynth window to edit it (see below). Not in the [CLI edition](#cli-edition). |
-| `see <file.gsynth>` | Shows what a project contains without running it: the tick, the groups, their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. |
+| `see <file.gsynth>` | Shows what a project contains without running it: the tick (and *Groups run: sequential* when the groups run one after another), the groups (with their start delay, if any), their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. |
 | `stop <id>` / `stop all` | Stops that simulation, or every running one, and closes its connectors. |
 | `tick <id> [value]` / `tick all [value]` | Without a value, shows the tick of the simulation and the ticks it makes per second. With a value, changes it while it runs, to speed it up or slow it down: `500ms`, `2s`, `1m` (from 1 ms up to 24 hours) or `fast` (as fast as possible). The project file is not changed. |
 | `metrics [id]` / `metrics all` | Shows live figures, refreshed every second: without id, one line with the totals of the running simulations and the CPU and memory of the command line; with an id, that simulation (time, messages per second, sent, errors and tick); with `all`, one line per simulation and the totals below. Press any key to go back to the prompt. |
 | `list` | Shows the simulations of the session with their status, time, messages per second, messages and errors. |
+| `output` / `output <folder>` / `output default` | Without a folder, shows where the next simulations write their files. With a folder (relative to the current folder, `~` or a full path; created if missing), changes it; `default` goes back to the default folder. It is the same setting as **Settings → Save & Storage → Output folder** of the window, so it is kept for the next sessions and used by the window the next time it opens. Running simulations keep their folder. |
 | `plugins` | Lists the connectors: id, name, version and whether it is **included** in GenSynth or **imported**. |
 | `plugins add <file.jar>` | Imports a connector plugin, as **Import plugin** does in the window: it runs the same checks, shows the plugin (name, version, id and settings) and its warnings, and asks `Install …? [y/N]`. Running simulations are stopped first (it says so before asking), and the next `start` can use the plugin without restarting. |
 | `plugins remove <id>` | Removes an imported plugin, after asking. The included connectors (File Output, RabbitMQ) cannot be removed. |
@@ -1665,7 +1717,7 @@ Press **Tab** to complete what you are typing, as in any terminal:
   the closest command); after `stop`, `tick` or `metrics`, it offers the ids with their file
   names (and `all` where it is accepted); after `start`, also the ids of the stopped simulations;
   after `tick <id>`, `fast`; after `plugins`, `add` and `remove`, then the files (`.jar` in
-  green) or the ids of the imported plugins.
+  green) or the ids of the imported plugins; after `output`, the folders and `default`.
 - The up and down arrows bring back the commands of the session and `Ctrl + C` clears the line
   you are typing.
 
@@ -1700,9 +1752,9 @@ A file that is not valid JSON is reported with the line and column where it brea
   the next time you open `gensynth`.
 - Several projects can run at once, each with its own output folder
   (`OUTPUT_FILES_<date>_sim<id>`), which `start` shows. It is created in the output folder chosen
-  in the application (**Settings → Save & Storage → Output folder**), or in the default one when
-  none was chosen or it cannot be written (`start` then shows a warning). The same file cannot run
-  twice at the same time.
+  with `output` or in the application (**Settings → Save & Storage → Output folder**), or in the
+  default one when none was chosen or it cannot be written (`start` then shows a warning). The
+  same file cannot run twice at the same time.
 - The command line works in any terminal, including the text console of a server: it prints only
   plain characters and uses the 8 standard colors, which turn off on terminals without colors.
   Set the `NO_COLOR` environment variable to turn them off yourself (Tab still works). With the
@@ -1824,6 +1876,8 @@ more detail. It only takes a couple of minutes, and it helps to improve the tool
 | A variable sends a value that does not match its pattern | Check its **Rules** tab: while a rule matches, the override configuration is used instead. |
 | The JSON received is invalid | Text values need quotes (`"{{name}}"`); numbers with prefix, suffix or padding are text too. |
 | Saving says *You do not have permission to write in …* | The folder is read-only for your user, like the installation folder (`C:\Program Files\GenSynth`). Save the project in a folder of yours, such as *Documents*. Spaces in the path are not a problem. |
+| File Output: *File "…" is already used by another flow* | Two flows write to the same file. Give one of them another name or **File name**, or turn on **Share file** in both to write one file together ([Several flows in one file](#several-flows-in-one-file)). |
+| File Output: *… is shared by flows whose Message Format is …* | Flows that share a file need the same **Message Format**: change it in the flow that fails, or give it another **File name**. |
 | I cannot find the generated files | The **Session folder** line at the top of **Logs** shows the folder of the session from the moment you click START; **Open** shows it in your file explorer. By default it is `GenSynth` in your user folder; change it in **Settings → Save & Storage → Output folder**. |
 | The terminal says `gensynth` is not found | On Windows and macOS, follow [Making `gensynth` available in the terminal](#making-gensynth-available-in-the-terminal) and open a new terminal. |
 
