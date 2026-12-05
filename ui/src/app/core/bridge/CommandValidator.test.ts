@@ -97,6 +97,14 @@ describe('validateCommand groups order, start delay and groups mode', () => {
   });
 });
 
+describe('validateCommand CLOSE_WINDOW', () => {
+  it('needs to say whether the user confirmed closing', () => {
+    expect(validateCommand('CLOSE_WINDOW', { confirmed: true })).toBeNull();
+    expect(validateCommand('CLOSE_WINDOW', { confirmed: false })).toBeNull();
+    expect(validateCommand('CLOSE_WINDOW', {} as unknown as { confirmed: boolean })?.message).toMatch(/confirmed/);
+  });
+});
+
 describe('validateCommand OPEN_OUTPUT_FOLDER', () => {
   it('needs no payload: the Core chooses the folder', () => {
     expect(validateCommand('OPEN_OUTPUT_FOLDER', undefined)).toBeNull();

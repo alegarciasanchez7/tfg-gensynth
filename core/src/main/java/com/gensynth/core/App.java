@@ -285,6 +285,9 @@ public class App {
             if (isDesktop) {
                 // Projects can be opened in this window from outside (CLI, double click)
                 wsServer.setWindowActivator(MainFrame::bringToFront);
+                // Closing the window asks the UI first, so unsaved changes are not lost
+                wsServer.setWindowCloser(MainFrame::closeWindow);
+                MainFrame.setCloseRequestHandler(wsServer::requestWindowClose);
                 if (startup.openFile() != null) {
                     wsServer.setPendingOpenProject(startup.openFile());
                 }

@@ -105,8 +105,12 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         "CHECK_FOR_UPDATES",
         "INSTALL_UPDATE",
         "CANCEL_UPDATE",
-        "REQUEST_OPEN_PROJECT"
+        "REQUEST_OPEN_PROJECT",
+        "CLOSE_WINDOW"
     );
+
+    /** Time the desktop UI has to answer a close request before a new click closes at once. */
+    static final long CLOSE_ANSWER_TIMEOUT_MS = 2_000;
 
     private final ObjectMapper objectMapper = createConfiguredMapper();
     
@@ -164,6 +168,14 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     private final Object openProjectLock = new Object();
     /** Brings the desktop window to the front; null when there is no window (browser mode, CLI). */
     private final AtomicReference<Runnable> windowActivator = new AtomicReference<>();
+    /** Closes the desktop window and ends the application; null when there is no window. */
+    private final AtomicReference<Runnable> windowCloser = new AtomicReference<>();
+    /** When the last CLOSE_REQUESTED was sent (0 = none waiting) and whether the UI answered it. Guarded by closeLock. */
+    private long closeRequestedAt;
+    private boolean closeRequestAnswered;
+    private final Object closeLock = new Object();
+    /** Clock of the close requests; replaced in tests. */
+    java.util.function.LongSupplier closeClock = System::currentTimeMillis;
     final BridgeContext bridgeContext = new BridgeContext(this);
     public final FlowCommandHandler flowCommandHandler = new FlowCommandHandler(bridgeContext);
     public final GroupCommandHandler groupCommandHandler = new GroupCommandHandler(bridgeContext, flowCommandHandler);
@@ -192,6 +204,72 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
      */
     public void setWindowActivator(Runnable windowActivator) {
         this.windowActivator.set(windowActivator);
+    }
+
+    /**
+     * Sets how the desktop window closes once its UI confirms it (CLOSE_WINDOW).
+     *
+     * @param windowCloser closes the window and ends the application
+     */
+    public void setWindowCloser(Runnable windowCloser) {
+        this.windowCloser.set(windowCloser);
+    }
+
+    /**
+     * Called when the user closes the desktop window: asks its UI to confirm (CLOSE_REQUESTED), so
+     * a project with unsaved changes is not lost. The UI answers with CLOSE_WINDOW: confirmed when
+     * the window can close, unconfirmed while it asks the user. If the UI never answered the last
+     * request (it is not connected or has failed), a click after {@value #CLOSE_ANSWER_TIMEOUT_MS} ms
+     * closes at once, so the window can always be closed.
+     *
+     * @return true if the UI was asked and will close the window; false to close it at once
+     */
+    public boolean requestWindowClose() {
+        WebSocket desktop = desktopSocket.get();
+        if (desktop == null) {
+            return false;
+        }
+        long now = closeClock.getAsLong();
+        synchronized (closeLock) {
+            if (closeRequestedAt > 0 && !closeRequestAnswered && now - closeRequestedAt >= CLOSE_ANSWER_TIMEOUT_MS) {
+                logger.warn("The UI did not answer the close request: closing at once");
+                return false;
+            }
+            if (closeRequestedAt == 0 || closeRequestAnswered) {
+                closeRequestedAt = now;
+                closeRequestAnswered = false;
+            }
+        }
+        sendMessage(desktop, "CLOSE_REQUESTED", null, Map.of());
+        return true;
+    }
+
+    /**
+     * Handles CLOSE_WINDOW from the desktop UI: {@code confirmed: true} closes the window and ends
+     * the application; {@code confirmed: false} means the UI is asking the user (unsaved changes).
+     *
+     * @param conn      the UI connection
+     * @param commandId the command identifier
+     * @param payload   {@code { confirmed }}
+     */
+    void handleCloseWindow(WebSocket conn, String commandId, JsonNode payload) {
+        Runnable closer = windowCloser.get();
+        if (closer == null) {
+            sendError(conn, commandId, "NO_DESKTOP_WINDOW", "There is no GenSynth window to close", Map.of());
+            return;
+        }
+        boolean confirmed = payload != null && payload.path("confirmed").asBoolean(false);
+        synchronized (closeLock) {
+            closeRequestAnswered = true;
+            if (confirmed) {
+                closeRequestedAt = 0;
+            }
+        }
+        sendAck(conn, commandId, confirmed ? "window_closing" : "close_pending");
+        if (confirmed) {
+            logger.info("The UI confirmed closing the window");
+            closer.run();
+        }
     }
 
     /**
@@ -617,6 +695,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "GET_INITIAL_STATE" -> stateCommandHandler.handleGetInitialState(conn, commandId);
             case "LOAD_STATE" -> stateCommandHandler.handleLoadState(conn, commandId);
             case "REQUEST_OPEN_PROJECT" -> stateCommandHandler.handleRequestOpenProject(conn, commandId, payload);
+            case "CLOSE_WINDOW" -> handleCloseWindow(conn, commandId, payload);
             case "SAVE_STATE" -> stateCommandHandler.handleSaveState(conn, commandId);
             case "SUBSCRIBE_METRICS" -> systemCommandHandler.handleSubscribeMetrics(conn, commandId);
             case "UNSUBSCRIBE_METRICS" -> systemCommandHandler.handleUnsubscribeMetrics(conn, commandId);

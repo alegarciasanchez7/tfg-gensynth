@@ -179,6 +179,8 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
       ? null
       : new Error('El comando UPDATE_OUTPUT_FOLDER requiere path (texto o null)');
   },
+  CLOSE_WINDOW: (read) =>
+    typeof read('confirmed') === 'boolean' ? null : new Error('El comando CLOSE_WINDOW requiere confirmed (booleano)'),
   INSTALL_UPDATE: (read) =>
     requireStringField(read, 'version', 'El comando INSTALL_UPDATE requiere version'),
 };

@@ -107,6 +107,9 @@ export class MessageHandler {
       case 'OPEN_PROJECT_REQUESTED':
         this.emit('open-project-requested', (message.payload ?? {}) as OpenProjectRequestedPayload);
         break;
+      case 'CLOSE_REQUESTED':
+        this.emit('close-requested', {});
+        break;
     }
   }
 

@@ -36,7 +36,8 @@ export type CoreMessageType =
   | 'ROLLBACK_REPORT'
   | 'SETTINGS_UPDATE'
   | 'UPDATE_STATUS'
-  | 'OPEN_PROJECT_REQUESTED';
+  | 'OPEN_PROJECT_REQUESTED'
+  | 'CLOSE_REQUESTED';
 
 export interface CoreMessage<T = unknown> {
   type: CoreMessageType;
@@ -230,7 +231,8 @@ export type UICommandType =
   | 'OPEN_OUTPUT_FOLDER'
   | 'CHECK_FOR_UPDATES'
   | 'INSTALL_UPDATE'
-  | 'CANCEL_UPDATE';
+  | 'CANCEL_UPDATE'
+  | 'CLOSE_WINDOW';
 
 export interface StartGroupCommandPayload {
   groupId: string;
@@ -478,6 +480,14 @@ export interface OpenProjectRequestedPayload {
   filePath?: string;
 }
 
+/**
+ * CLOSE_WINDOW: answer of the desktop UI to CLOSE_REQUESTED. `confirmed: true` closes the window;
+ * `confirmed: false` tells the Core the user is being asked (unsaved changes).
+ */
+export interface CloseWindowCommandPayload {
+  confirmed: boolean;
+}
+
 export interface UILogCommandPayload {
   level: 'info' | 'warn' | 'error' | 'debug' | 'data';
   source: string;
@@ -522,6 +532,7 @@ export interface UICommandPayloadMap {
   CHECK_FOR_UPDATES: undefined;
   INSTALL_UPDATE: InstallUpdateCommandPayload;
   CANCEL_UPDATE: undefined;
+  CLOSE_WINDOW: CloseWindowCommandPayload;
 }
 
 export interface UICommand<T extends UICommandType = UICommandType> {

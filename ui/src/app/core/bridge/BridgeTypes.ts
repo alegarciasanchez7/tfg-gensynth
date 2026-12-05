@@ -69,6 +69,7 @@ export const SUPPORTED_COMMANDS = new Set<UICommandType>([
   'CHECK_FOR_UPDATES',
   'INSTALL_UPDATE',
   'CANCEL_UPDATE',
+  'CLOSE_WINDOW',
 ]);
 
 /**
@@ -105,5 +106,7 @@ export interface EventMap {
   'settings-update': ProjectSettings;
   'update-status': UpdateStatusPayload;
   'open-project-requested': OpenProjectRequestedPayload;
+  /** The user closed the desktop window: confirm it (unsaved changes) and answer with CLOSE_WINDOW. */
+  'close-requested': Record<string, never>;
   'NATIVE_FILE_DROPPED': { filename: string; base64: string };
 }

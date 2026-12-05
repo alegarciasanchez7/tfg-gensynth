@@ -76,6 +76,8 @@ export const CoreCommands = {
 
   // Desktop specific
   pickDirectory: () => bridge.send('PICK_DIRECTORY'),
+  /** Answers CLOSE_REQUESTED: true closes the window, false says the user is being asked. */
+  closeWindow: (confirmed: boolean) => bridge.send('CLOSE_WINDOW', { confirmed }),
 
   // Cloning
   cloneGroup: (groupId: string, count: number, namingPattern?: string) => bridge.send('CLONE_GROUP', { groupId, count, namingPattern }),
