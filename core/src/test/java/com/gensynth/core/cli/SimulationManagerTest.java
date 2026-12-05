@@ -166,11 +166,11 @@ public class SimulationManagerTest {
     public void simulationsWriteToTheirOwnOutputFolderUntilStopped() throws Exception {
         manager.start(project("a.gsynth"));
         manager.start(project("b.gsynth"));
-        Path fileOfFirst = outputs.resolve("OUTPUT_sim1").resolve("Sensors").resolve("Temperature.txt");
-        Path fileOfSecond = outputs.resolve("OUTPUT_sim2").resolve("Sensors").resolve("Temperature.txt");
-
         waitForMessages(1, 5);
         waitForMessages(2, 5);
+        // File Output adds the date to the file name
+        Path fileOfFirst = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim1").resolve("Sensors"), "Temperature", ".txt");
+        Path fileOfSecond = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim2").resolve("Sensors"), "Temperature", ".txt");
         // The rate of the last second is measured by the background tasks of the engine
         eventually().until(() -> manager.list().get(0).messagesPerSecond() > 0);
         assertTrue(manager.list().get(0).ticksPerSecond() > 0);

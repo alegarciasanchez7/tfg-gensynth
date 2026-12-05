@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import static com.gensynth.core.TestWaits.eventually;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -25,7 +26,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * Starting a group whose File Output flows map to the same file: the first flow connects, the
  * second one is marked as failed with a clear message, and STOP/START never leaves a file taken.
- * Locked flows open no connector, so they never take a file an enabled flow needs.
+ * Locked flows open no connector, so they never take a file an enabled flow needs. Flows that turn
+ * on Share file write one file together.
  */
 public class FileTargetConflictTest {
 
@@ -150,6 +152,28 @@ public class FileTargetConflictTest {
         assertFileInUse(second);
     }
 
+    @Test
+    public void flowsThatShareAFileWriteItInTheOrderOfASequentialGroup() throws Exception {
+        group.outputMode = "sequential";
+        for (FlowRuntime flow : group.flows) {
+            flow.template = "{\"flow\":\"{{flow.name}}\"}";
+            flow.connectorConfig = Map.of("outputDir", tempDir.toString(), "fileName", "readings", "shareFile", true);
+        }
+        start();
+        assertConnected(first);
+        assertConnected(second);
+
+        for (long tick = 1; tick <= 3; tick++) {
+            assertTrue(server.flowCommandHandler.onTick(tick));
+        }
+        eventually().until(() -> first.sent.get() == 3 && second.sent.get() == 3);
+        stop();
+
+        String row = "{\"flow\":\"Sensor 1\"},\n{\"flow\":\"Sensor_1\"}";
+        assertEquals("[\n" + row + ",\n" + row + ",\n" + row + "\n]",
+            Files.readString(com.gensynth.core.TestFiles.dated(tempDir, "readings", ".json")));
+    }
+
     private FlowRuntime newFlow(String id, String name) {
         FlowRuntime flow = new FlowRuntime(id, name, "file", "disconnected", 0, 0, false, null,
                 1000, 1, "", "", 0, "{}", "json", true, Map.of());
@@ -177,10 +201,14 @@ public class FileTargetConflictTest {
     }
 
     private void assertFileInUse(FlowRuntime flow) {
-        Path file = tempDir.resolve("Plant").resolve("Sensor_1.json").toAbsolutePath().normalize();
         assertEquals("error", flow.connectionStatus);
         assertTrue(flow.hasError);
-        assertEquals(FileConnectorPlugin.fileInUseMessage(file), flow.errorMessage);
+        // The message names the file the other flow writes, with its date (each START creates a new one)
+        String folder = tempDir.resolve("Plant").toAbsolutePath().normalize() + java.io.File.separator;
+        String message = FileConnectorPlugin.fileInUseMessage(java.nio.file.Paths.get(folder, "Sensor_1_DATE.json"));
+        String[] parts = message.split("Sensor_1_DATE", -1);
+        assertTrue(flow.errorMessage, flow.errorMessage.startsWith(parts[0] + "Sensor_1_"));
+        assertTrue(flow.errorMessage, flow.errorMessage.endsWith(parts[1]));
         assertFalse(server.connectorByFlowId.containsKey(flow.id));
     }
 }
