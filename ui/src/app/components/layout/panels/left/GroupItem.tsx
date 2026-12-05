@@ -14,6 +14,8 @@ import {
   MoreVertical,
   AlertCircle,
   Repeat,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../../../../context';
@@ -60,6 +62,14 @@ interface GroupItemProps {
   latestConnectors: ConnectorPluginDescriptor[];
   /** Names of every group, to preview clone names that collide (group names are unique). */
   groupNames?: readonly string[];
+  /** Moves the group up or down the list; without it the menu has no move items. */
+  onMove?: (direction: 'up' | 'down') => void;
+  /** Whether the group is the first of the list (it cannot move up). */
+  isFirst?: boolean;
+  /** Whether the group is the last of the list (it cannot move down). */
+  isLast?: boolean;
+  /** Position of the group when the groups run sequentially (shown before its name), else undefined. */
+  position?: number;
 }
 
 const groupStatusCfg: Record<GroupStatus, { color: string; icon: React.ReactNode; bg: string }> = {
@@ -84,6 +94,10 @@ export function GroupItem({
   onDeleteFlow,
   latestConnectors,
   groupNames,
+  onMove,
+  isFirst = false,
+  isLast = false,
+  position,
 }: Readonly<GroupItemProps>) {
   const { state } = useApp();
   const isDirty = state?.dirtyItems?.groupIds?.has(group.id) ?? false;
@@ -140,6 +154,15 @@ export function GroupItem({
               className="flex-1 flex flex-col gap-0.5 text-left cursor-pointer"
             >
               <div className="flex items-center gap-1.5">
+                {position !== undefined && (
+                  <span
+                    className="text-[10px] text-cyan-500 shrink-0"
+                    style={{ fontFamily: 'JetBrains Mono, monospace' }}
+                    title={`Sends in position ${position} on each tick (Groups run: Sequential)`}
+                  >
+                    {position}.
+                  </span>
+                )}
                 <span
                   className={`inline-flex h-4 w-4 items-center justify-center rounded border ${
                     selectedGroup
@@ -211,6 +234,33 @@ export function GroupItem({
                       <Repeat size={12} className="mr-2" />
                       Repeater
                     </DropdownMenuItem>
+                    {onMove && (
+                      <>
+                        <DropdownMenuSeparator className="bg-[var(--c-br1)]" />
+                        <DropdownMenuItem
+                          disabled={isFirst}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMove('up');
+                          }}
+                          className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
+                        >
+                          <ArrowUp size={12} className="mr-2" />
+                          Move up
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={isLast}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMove('down');
+                          }}
+                          className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
+                        >
+                          <ArrowDown size={12} className="mr-2" />
+                          Move down
+                        </DropdownMenuItem>
+                      </>
+                    )}
                     <DropdownMenuSeparator className="bg-[var(--c-br1)]" />
                     <DropdownMenuItem
                       onClick={(e) => {

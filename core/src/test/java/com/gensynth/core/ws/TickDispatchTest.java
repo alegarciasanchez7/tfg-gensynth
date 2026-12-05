@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.Map;
 import java.util.Set;
 
@@ -121,6 +122,74 @@ public class TickDispatchTest {
         assertTrue(server.flowCommandHandler.onTick(42));
         awaitSent(flow, 1);
         assertEquals(42, group.startTick);
+    }
+
+    @Test
+    public void theStartDelayPostponesTheFirstTickOfTheGroup() throws Exception {
+        flow.everyTicks.set(2);
+        group.pendingStartDelay = 2;
+
+        assertFalse(server.flowCommandHandler.onTick(10));
+        assertFalse(server.flowCommandHandler.onTick(11));
+        assertEquals("first tick seen plus the delay", 12, group.startTick);
+        tick(12);
+        awaitSent(flow, 1);
+        // Every N ticks counts from the first tick after the delay
+        assertFalse(server.flowCommandHandler.onTick(13));
+        tick(14);
+        awaitSent(flow, 2);
+    }
+
+    @Test
+    public void theStartDelayIsWaitedWhenTheGroupStartsNotWhenItResumes() {
+        group.dispatcher.shutdown();
+        group.dispatcher = null;
+        server.connectorByFlowId.clear();
+        group.status = "stopped";
+        group.startDelayTicks = 3;
+
+        synchronized (server.stateLock) {
+            server.flowCommandHandler.startGroupInternal(group);
+        }
+        assertEquals(3, group.pendingStartDelay);
+
+        synchronized (server.stateLock) {
+            server.flowCommandHandler.pauseGroupInternal(group);
+            server.flowCommandHandler.startGroupInternal(group);
+        }
+        assertEquals(0, group.pendingStartDelay);
+
+        synchronized (server.stateLock) {
+            server.flowCommandHandler.stopGroupInternal(group);
+            server.flowCommandHandler.startGroupInternal(group);
+        }
+        assertEquals(3, group.pendingStartDelay);
+    }
+
+    @Test
+    public void inSequentialGroupsModeTheGroupsSendOneAfterAnother() throws Exception {
+        FlowRuntime other = newFlow("f2", "topic", "{\"value\":{{n}}}");
+        GroupRuntime second = new GroupRuntime("g2", "Second", "running", "", 1, "parallel", true);
+        second.flows.add(other);
+        ConnectorSession otherConnector = mock(ConnectorSession.class);
+        server.connectorByFlowId.put(other.id, otherConnector);
+        second.dispatcher = server.flowCommandHandler.createDispatcher(second);
+        server.groupsById.put(second.id, second);
+        // The first group's message takes a while: the second group waits for it
+        CountDownLatch slow = new CountDownLatch(1);
+        doAnswer(invocation -> slow.await(5, java.util.concurrent.TimeUnit.SECONDS)).when(connector).send(any(byte[].class), anyMap());
+        server.groupsMode = com.gensynth.core.model.OutputMode.SEQUENTIAL;
+        try {
+            assertTrue(server.flowCommandHandler.onTick(1));
+            verify(connector, timeout(5_000)).send(any(byte[].class), anyMap());
+            verify(otherConnector, after(200).never()).send(any(byte[].class), anyMap());
+
+            slow.countDown();
+            verify(otherConnector, timeout(5_000)).send(any(byte[].class), anyMap());
+        } finally {
+            slow.countDown();
+            second.dispatcher.shutdown();
+        }
     }
 
     @Test
@@ -434,7 +503,7 @@ public class TickDispatchTest {
         List<List<String>> dueOrders = new java.util.concurrent.CopyOnWriteArrayList<>();
         sequential.dispatcher = new IGroupDispatcher() {
             @Override
-            public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick) {
+            public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick, Runnable onFlowDone) {
                 dueOrders.add(dueFlows.stream().map(f -> f.id).toList());
                 return true;
             }

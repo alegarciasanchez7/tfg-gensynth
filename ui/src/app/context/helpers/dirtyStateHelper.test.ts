@@ -29,6 +29,7 @@ const group = (flows: Flow[], id = 'g1'): Group => ({
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   expanded: true,
   enabled: true,
   flows,
@@ -63,7 +64,7 @@ const variable = (overrides: Partial<Variable> = {}): Variable => ({
   ...overrides,
 });
 
-const settings = (value: number): ProjectSettings => ({ tick: { mode: 'FIXED_RATE', value, unit: 'MILLISECONDS' } });
+const settings = (value: number): ProjectSettings => ({ tick: { mode: 'FIXED_RATE', value, unit: 'MILLISECONDS' }, groupsMode: 'parallel' });
 
 const ids = (set: Set<string>) => [...set];
 
@@ -91,6 +92,20 @@ describe('computeDirtyState', () => {
     expect(result.isDirty).toBe(true);
     expect(ids(result.dirtyItems.groupIds)).toEqual([]);
     expect(computeDirtyState(saved, [], []).isDirty).toBe(false);
+  });
+
+  it('marks the project when the groups mode or the order of the groups changes', () => {
+    const saved = { groups: [group([]), group([], 'g2')], variables: [], settings: settings(100) };
+    const sequential: ProjectSettings = { ...settings(100), groupsMode: 'sequential' };
+    expect(computeDirtyState(saved, saved.groups, [], sequential).isDirty).toBe(true);
+    expect(computeDirtyState(saved, [group([], 'g2'), group([])], [], settings(100)).isDirty).toBe(true);
+    expect(computeDirtyState(saved, saved.groups, [], settings(100)).isDirty).toBe(false);
+  });
+
+  it('marks a group whose start delay changed', () => {
+    const saved = { groups: [group([])], variables: [] };
+    const result = computeDirtyState(saved, [{ ...group([]), startDelayTicks: 3 }], []);
+    expect(ids(result.dirtyItems.groupIds)).toEqual(['g1']);
   });
 
   it('marks the project when a group or a variable was deleted', () => {

@@ -17,7 +17,7 @@ import java.util.Locale;
  * A project file is a JSON document with the following shape:
  * <pre>
  * { "format": "gensynth-project", "version": "1.0.0", "exportedAt": "...", "groups": [...], "variables": [...],
- *   "settings": { "tick": { "mode": "FIXED_RATE", "value": 1, "unit": "SECONDS" } } }
+ *   "settings": { "tick": { "mode": "FIXED_RATE", "value": 1, "unit": "SECONDS" }, "groupsMode": "parallel" } }
  * </pre>
  * The {@code settings} section and the flow field {@code everyTicks} (one message every N ticks)
  * are optional: files without them load with the default settings and {@code everyTicks} 1.
@@ -26,7 +26,9 @@ import java.util.Locale;
  * The flow fields {@code burst} and {@code interval} and the group field {@code threads} are
  * legacy and ignored, and the group {@code outputMode} is "parallel" or "sequential" (other
  * values load as "parallel"). The optional group field {@code sequentialOrder} is "flow",
- * "random" or "generated" (missing or other values load as "flow").
+ * "random" or "generated" (missing or other values load as "flow"), and the optional group field
+ * {@code startDelayTicks} (ticks to wait after START) defaults to 0. The optional setting
+ * {@code groupsMode} is "parallel" or "sequential" (missing or other values load as "parallel").
  * The extension makes file dialogs show only project files, and the {@code format} marker
  * guarantees that a file renamed to ".gsynth" is still rejected when it is not a GenSynth project.
  */

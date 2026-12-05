@@ -307,6 +307,12 @@ export interface TickSettings {
 /** Project-wide simulation settings, saved with the project. Mirrors ProjectSettings in the Core. */
 export interface ProjectSettings {
   tick: TickSettings;
+  /**
+   * How the groups run relative to each other on each tick: 'parallel' (each group on its own) or
+   * 'sequential' (one after another, in list order). Missing in projects or cores older than
+   * 0.6.2: means 'parallel'.
+   */
+  groupsMode: OutputMode;
 }
 
 /**
@@ -353,6 +359,8 @@ export interface Group {
   outputMode: OutputMode;
   /** Used by sequential groups only; kept when the group is parallel. */
   sequentialOrder: SequentialOrder;
+  /** Ticks the group waits after START before sending (integer >= 0); applied on the next start. */
+  startDelayTicks: number;
   flows: Flow[];
   expanded: boolean;
   enabled: boolean;

@@ -107,6 +107,7 @@ function groupCommands(savedGroup: Group | undefined, currentGroup: Group): Disc
         threads: legacyGroupFields(savedGroup).threads,
         outputMode: savedGroup.outputMode,
         sequentialOrder: savedGroup.sequentialOrder,
+        startDelayTicks: savedGroup.startDelayTicks,
         enabled: savedGroup.enabled,
       },
     });
@@ -185,6 +186,7 @@ function restoreGroupCommands(savedGroup: Group): DiscardCommand[] {
         description: savedGroup.description,
         outputMode: savedGroup.outputMode,
         sequentialOrder: savedGroup.sequentialOrder,
+        startDelayTicks: savedGroup.startDelayTicks,
       },
     },
   ];

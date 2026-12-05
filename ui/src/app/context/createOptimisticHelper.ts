@@ -153,6 +153,7 @@ export function createOptimisticGroup(
     threads: 1,
     outputMode: 'parallel',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [],

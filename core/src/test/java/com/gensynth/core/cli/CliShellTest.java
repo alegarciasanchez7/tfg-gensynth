@@ -224,6 +224,20 @@ public class CliShellTest {
     }
 
     @Test
+    public void seeShowsSequentialGroupsAndStartDelays() throws Exception {
+        Path file = TestProjects.fileProject(workingDir.resolve("a.gsynth"));
+        String project = java.nio.file.Files.readString(file)
+            .replace("\"outputMode\": \"parallel\",", "\"outputMode\": \"parallel\", \"startDelayTicks\": 3,")
+            .replace("\"settings\": {", "\"settings\": { \"groupsMode\": \"sequential\",");
+        java.nio.file.Files.writeString(file, project);
+
+        String output = run("see a.gsynth\nexit\n");
+
+        assertTrue(output, output.contains("+-- Groups run: sequential (one after another on each tick, in this order)"));
+        assertTrue(output, output.contains("`-- Group \"Sensors\" (parallel, 1 flow, starts after 3 ticks)"));
+    }
+
+    @Test
     public void tickShowsAndChangesTheTickOfRunningSimulations() throws Exception {
         TestProjects.fileProject(workingDir.resolve("a.gsynth"));
         TestProjects.fileProject(workingDir.resolve("b.gsynth"));

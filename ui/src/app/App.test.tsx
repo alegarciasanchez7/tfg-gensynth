@@ -50,6 +50,7 @@ describe('App', () => {
         groups: [],
         variables: [],
         dirtyItems: undefined,
+        settings: { groupsMode: 'parallel' },
       },
       actions: {},
     });
@@ -81,7 +82,7 @@ describe('App', () => {
     const renderWith = (isDirty: boolean) => {
       loadProjectState.mockReset().mockResolvedValue(true);
       mockUseApp.mockReturnValue({
-        state: { isDark: false, isDirty, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined },
+        state: { isDark: false, isDirty, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined, settings: { groupsMode: 'parallel' } },
         actions: { loadProjectState, newProjectState: vi.fn(), saveProjectState: vi.fn() },
       });
       return render(<App />);

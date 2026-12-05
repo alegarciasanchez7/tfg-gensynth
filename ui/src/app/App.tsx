@@ -278,6 +278,8 @@ export default function App() {
           onCloneGroup={actions.cloneGroup}
           onCloneFlow={actions.cloneFlow}
           onDeleteFlow={actions.deleteFlow}
+          onReorderGroups={actions.reorderGroups}
+          groupsRunSequentially={state.settings.groupsMode === 'sequential'}
         />
 
         {/* Center: Dynamic Workspace */}

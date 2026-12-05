@@ -13,6 +13,7 @@ import {
 } from '../../../../core/tickSettings';
 import { RadioGroup, RadioGroupItem } from '../../../ui/radio-group';
 import { Input } from '../../../ui/input';
+import { GroupsModeSetting } from './GroupsModeSetting';
 
 const MODE_OPTIONS: { mode: TickMode; title: string; description: string; icon: typeof Timer }[] = [
   {
@@ -30,8 +31,9 @@ const MODE_OPTIONS: { mode: TickMode; title: string; description: string; icon: 
 ];
 
 /**
- * Simulation settings: the global tick clock that drives message generation.
- * Saved with the project and applied live, even while the simulation is running.
+ * Simulation settings: the global tick clock that drives message generation, and how the groups
+ * run relative to each other. Saved with the project and applied live, even while the simulation
+ * is running.
  */
 export function TickSettingsSection() {
   const { state, actions } = useApp();
@@ -172,6 +174,8 @@ export function TickSettingsSection() {
           {isRunning ? `Measured: ${formatTickRate(measuredRate)} ticks/s` : 'Measured rate shown while running'}
         </span>
       </div>
+
+      <GroupsModeSetting />
     </div>
   );
 }

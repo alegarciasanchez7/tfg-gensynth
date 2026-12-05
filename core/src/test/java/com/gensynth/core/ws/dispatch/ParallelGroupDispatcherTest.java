@@ -31,6 +31,28 @@ public class ParallelGroupDispatcherTest {
     }
 
     @Test
+    public void everyDueFlowIsDoneOnceWhateverHappensToIt() {
+        FlowRuntime noConnector = FakeMessageHandler.flow("C");
+        dispatcher = new ParallelGroupDispatcher(group, List.of(a, b), handler);
+        CountDownLatch slowA = new CountDownLatch(1);
+        handler.blockedFlows.put("A", slowA);
+        java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+
+        dispatcher.dispatch(List.of(a, b, noConnector), 1L, 1L, done::incrementAndGet);
+        await("A is being published", () -> handler.publishStarted.contains("A1"));
+        await("B and the flow without connector are done", () -> done.get() == 2);
+        // A is still busy: its next tick is skipped, and done at once
+        dispatcher.dispatch(List.of(a), 2L, 2L, done::incrementAndGet);
+        assertEquals(3, done.get());
+
+        slowA.countDown();
+        await("A is done once published", () -> done.get() == 4);
+        dispatcher.shutdown();
+        dispatcher.dispatch(List.of(a, b), 3L, 3L, done::incrementAndGet);
+        assertEquals("after shutdown every flow is done at once", 6, done.get());
+    }
+
+    @Test
     public void eachFlowSendsOnItsOwnThread() throws Exception {
         dispatcher = new ParallelGroupDispatcher(group, List.of(a, b), handler);
 

@@ -118,6 +118,7 @@ export async function createGroup(
       threads: 1,
       outputMode: 'parallel',
       sequentialOrder: 'flow',
+      startDelayTicks: 0,
       enabled: true,
       flows: [],
     };
@@ -149,6 +150,20 @@ export async function reorderGroupFlows(
     }
   } catch (error) {
     ctx.reportError('GROUPS', `reorderGroupFlows(${groupId})`, error);
+    throw extractCommandError(error);
+  }
+}
+
+/**
+ * Sends the new order of the groups. The groups not listed keep their order after them.
+ */
+export async function reorderGroups(ctx: CRUDActionContext, groupIds: string[]): Promise<void> {
+  try {
+    if (ctx.connectionMode !== 'mock') {
+      await bridge.send('REORDER_GROUPS', { groupIds });
+    }
+  } catch (error) {
+    ctx.reportError('GROUPS', 'reorderGroups', error);
     throw extractCommandError(error);
   }
 }

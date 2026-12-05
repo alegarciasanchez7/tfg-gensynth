@@ -3,7 +3,7 @@
  * Validation rules mirror TickSettings in the Core (integer value >= 1, period <= 24 h).
  */
 
-import type { ProjectSettings, TickMode, TickSettings, TickUnit } from '../types';
+import type { OutputMode, ProjectSettings, TickMode, TickSettings, TickUnit } from '../types';
 
 export const TICK_MODES: readonly TickMode[] = ['FIXED_RATE', 'AS_FAST_AS_POSSIBLE'];
 export const TICK_UNITS: readonly TickUnit[] = ['MILLISECONDS', 'SECONDS', 'MINUTES'];
@@ -23,7 +23,7 @@ export const TICK_MAX_VALUE_BY_UNIT: Record<TickUnit, number> = {
 };
 
 export const DEFAULT_TICK_SETTINGS: TickSettings = { mode: 'FIXED_RATE', value: 1, unit: 'SECONDS' };
-export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = { tick: DEFAULT_TICK_SETTINGS };
+export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = { tick: DEFAULT_TICK_SETTINGS, groupsMode: 'parallel' };
 
 /**
  * Validates tick settings. Returns an error message, or null when the settings are valid.
@@ -44,15 +44,23 @@ export function validateTickSettings(tick: TickSettings): string | null {
  */
 export function normalizeProjectSettings(raw: unknown): ProjectSettings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_PROJECT_SETTINGS;
-  const tick = (raw as { tick?: unknown }).tick;
-  if (typeof tick !== 'object' || tick === null) return DEFAULT_PROJECT_SETTINGS;
+  const groupsMode = normalizeGroupsMode((raw as { groupsMode?: unknown }).groupsMode);
+  return { tick: normalizeTick((raw as { tick?: unknown }).tick), groupsMode };
+}
 
+/** Only 'sequential' runs the groups one after another; anything else (or nothing) is 'parallel'. */
+function normalizeGroupsMode(raw: unknown): OutputMode {
+  return raw === 'sequential' ? 'sequential' : 'parallel';
+}
+
+function normalizeTick(tick: unknown): TickSettings {
+  if (typeof tick !== 'object' || tick === null) return DEFAULT_TICK_SETTINGS;
   const { mode, value, unit } = tick as Record<string, unknown>;
   if (typeof mode !== 'string' || typeof value !== 'number' || typeof unit !== 'string') {
-    return DEFAULT_PROJECT_SETTINGS;
+    return DEFAULT_TICK_SETTINGS;
   }
   const candidate: TickSettings = { mode: mode as TickMode, value, unit: unit as TickUnit };
-  return validateTickSettings(candidate) === null ? { tick: candidate } : DEFAULT_PROJECT_SETTINGS;
+  return validateTickSettings(candidate) === null ? candidate : DEFAULT_TICK_SETTINGS;
 }
 
 export function tickSettingsEqual(a: TickSettings, b: TickSettings): boolean {

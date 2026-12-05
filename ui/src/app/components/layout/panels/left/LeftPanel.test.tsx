@@ -41,6 +41,7 @@ describe('LeftPanel', () => {
     threads: 2,
     outputMode: 'parallel',
     sequentialOrder: 'flow' as const,
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [],
@@ -211,5 +212,42 @@ describe('LeftPanel', () => {
     expect(await screen.findByRole('dialog', { name: 'Repeater' })).toBeInTheDocument();
     expect(screen.getByLabelText('Number of flows')).toHaveValue(2);
     expect(screen.getByRole('button', { name: 'Create 2 flows' })).toBeDisabled();
+  });
+
+  it('moves a group down from its menu and offers no move past the ends', async () => {
+    const user = userEvent.setup();
+    const onReorderGroups = vi.fn(async () => undefined);
+    const second: Group = { ...group, id: 'g2', name: 'Payments', expanded: false };
+
+    render(<LeftPanel {...baseProps} groups={[{ ...group, expanded: false }, second]} onReorderGroups={onReorderGroups} />);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for group Orders' }));
+    expect(await screen.findByRole('menuitem', { name: /move up/i })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('menuitem', { name: /move down/i }));
+
+    expect(onReorderGroups).toHaveBeenCalledWith(['g2', 'g1']);
+  });
+
+  it('shows no move items when the groups cannot be reordered', async () => {
+    const user = userEvent.setup();
+    render(<LeftPanel {...baseProps} />);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for group Orders' }));
+    await screen.findByRole('menuitem', { name: /repeater/i });
+
+    expect(screen.queryByRole('menuitem', { name: /move up/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the position of each group when the groups run sequentially', () => {
+    const second: Group = { ...group, id: 'g2', name: 'Payments', expanded: false };
+    const { unmount } = render(<LeftPanel {...baseProps} groups={[group, second]} />);
+    expect(screen.queryByText(/Groups run sequentially/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Sends in position/)).not.toBeInTheDocument();
+    unmount();
+
+    render(<LeftPanel {...baseProps} groups={[group, second]} groupsRunSequentially />);
+
+    expect(screen.getByText('Groups run sequentially: 1 → 2 on each tick')).toBeInTheDocument();
+    expect(screen.getByTitle('Sends in position 2 on each tick (Groups run: Sequential)')).toHaveTextContent('2.');
   });
 });

@@ -52,8 +52,11 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
     private final Thread sender;
     private volatile boolean closed;
 
-    /** A generated message waiting to be published, with the group tick that generated it. */
-    private record PendingMessage(FlowRuntime flow, String payload, long groupTick) {
+    /**
+     * A generated message waiting to be published, with the group tick that generated it and what
+     * to run once it is published.
+     */
+    private record PendingMessage(FlowRuntime flow, String payload, long groupTick, Runnable onDone) {
     }
 
     /**
@@ -94,18 +97,20 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
     }
 
     @Override
-    public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick) {
+    public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick, Runnable onFlowDone) {
         if (closed || dueFlows.isEmpty()) {
+            dueFlows.forEach(flow -> onFlowDone.run());
             return false;
         }
         if (!slots.tryAcquire(dueFlows.size())) {
             for (FlowRuntime flow : dueFlows) {
                 handler.onTickSkipped(group, flow);
+                onFlowDone.run();
             }
             return false;
         }
         if (order == SequentialOrder.GENERATED) {
-            return dispatchAsGenerated(dueFlows, tickNumber, groupTick);
+            return dispatchAsGenerated(dueFlows, tickNumber, groupTick, onFlowDone);
         }
 
         List<FlowRuntime> ordered = dueFlows;
@@ -115,22 +120,27 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
         }
         boolean generated = false;
         for (FlowRuntime flow : ordered) {
-            generated |= generateAndQueue(flow, tickNumber, groupTick);
+            generated |= generateAndQueue(flow, tickNumber, groupTick, onFlowDone);
         }
         return generated;
     }
 
     /** Hands every due flow to its own thread; each message is queued when its generation ends. */
-    private boolean dispatchAsGenerated(List<FlowRuntime> dueFlows, long tickNumber, long groupTick) {
+    private boolean dispatchAsGenerated(List<FlowRuntime> dueFlows, long tickNumber, long groupTick,
+                                        Runnable onFlowDone) {
         boolean handedOff = false;
         for (FlowRuntime flow : dueFlows) {
-            switch (workers.tryRun(flow, () -> generateAndQueue(flow, tickNumber, groupTick))) {
+            switch (workers.tryRun(flow, () -> generateAndQueue(flow, tickNumber, groupTick, onFlowDone))) {
                 case STARTED -> handedOff = true;
                 case BUSY -> {
                     slots.release();
                     handler.onTickSkipped(group, flow);
+                    onFlowDone.run();
                 }
-                case UNAVAILABLE -> slots.release();
+                case UNAVAILABLE -> {
+                    slots.release();
+                    onFlowDone.run();
+                }
             }
         }
         return handedOff;
@@ -138,16 +148,28 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
 
     /**
      * Generates the message of a flow and queues it, using a slot already taken for it.
-     * The slot is given back when nothing is queued.
+     * The slot is given back, and the flow is done, when nothing is queued.
      */
-    private boolean generateAndQueue(FlowRuntime flow, long tickNumber, long groupTick) {
-        String payload = closed ? null : handler.generate(group, flow, tickNumber);
+    private boolean generateAndQueue(FlowRuntime flow, long tickNumber, long groupTick, Runnable onFlowDone) {
+        String payload = null;
+        try {
+            payload = closed ? null : handler.generate(group, flow, tickNumber);
+        } finally {
+            if (payload == null || closed) {
+                slots.release();
+                onFlowDone.run();
+            }
+        }
         if (payload == null || closed) {
-            slots.release();
             return false;
         }
         // The slot taken for this message guarantees a free place, so add() cannot fail
-        queue.add(new PendingMessage(flow, payload, groupTick));
+        PendingMessage message = new PendingMessage(flow, payload, groupTick, onFlowDone);
+        queue.add(message);
+        if (closed && queue.remove(message)) {
+            // Shut down while queuing: the message is dropped, so the flow is done
+            onFlowDone.run();
+        }
         return true;
     }
 
@@ -157,9 +179,7 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
                 PendingMessage message = queue.poll(POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
                 if (message != null) {
                     slots.release();
-                    if (!closed) {
-                        handler.publish(group, message.flow(), message.payload(), message.groupTick());
-                    }
+                    publish(message);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -168,6 +188,16 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
                 // Keep the sender alive whatever happens to a single message
                 logger.warn("Sequential sender of group '{}' failed to publish: {}", group.name, e.getMessage(), e);
             }
+        }
+    }
+
+    private void publish(PendingMessage message) {
+        try {
+            if (!closed) {
+                handler.publish(group, message.flow(), message.payload(), message.groupTick());
+            }
+        } finally {
+            message.onDone().run();
         }
     }
 
@@ -184,7 +214,9 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
         if (workers != null) {
             workers.shutdown();
         }
-        // Dropped messages stay counted as generated but not sent
-        queue.clear();
+        // Dropped messages stay counted as generated but not sent; their flows are done
+        List<PendingMessage> dropped = new ArrayList<>();
+        queue.drainTo(dropped);
+        dropped.forEach(message -> message.onDone().run());
     }
 }

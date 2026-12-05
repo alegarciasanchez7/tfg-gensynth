@@ -26,6 +26,7 @@ const group: Group = {
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   flows: [],
   expanded: false,
   enabled: true,

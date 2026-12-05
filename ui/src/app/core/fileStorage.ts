@@ -5,7 +5,7 @@
 
 import { Group, Variable, Flow, ProjectSettings } from '../types';
 import { normalizeProjectSettings } from './tickSettings';
-import { normalizeOutputMode, normalizeSequentialOrder } from './outputMode';
+import { normalizeOutputMode, normalizeSequentialOrder, normalizeStartDelay } from './outputMode';
 import { randomUUID } from './randomId';
 import { normalizeConnectionStatus, normalizeGroupStatus } from './entityStatus';
 import { legacyFlowFields, legacyGroupFields } from './legacyFields';
@@ -128,6 +128,7 @@ export function normalizeGroupFromSnapshot(group: Partial<Group>): Group {
     threads: typeof legacy.threads === 'number' ? legacy.threads : 1,
     outputMode: normalizeOutputMode(group.outputMode),
     sequentialOrder: normalizeSequentialOrder(group.sequentialOrder),
+    startDelayTicks: normalizeStartDelay(group.startDelayTicks),
     expanded: group.expanded ?? false,
     enabled: group.enabled ?? true,
     // Ensure flows is an array and normalize each flow

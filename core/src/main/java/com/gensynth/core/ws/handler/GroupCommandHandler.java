@@ -37,6 +37,9 @@ public class GroupCommandHandler implements CommandHandler {
     private static final String INVALID_OUTPUT_MODE = "outputMode must be 'parallel' or 'sequential'";
     private static final String INVALID_SEQUENTIAL_ORDER = "sequentialOrder must be 'flow', 'random' or 'generated'";
     private static final String INVALID_FLOW_IDS = "flowIds must be a list of flow ids";
+    private static final String START_DELAY_TICKS = "startDelayTicks";
+    private static final String INVALID_START_DELAY = "startDelayTicks must be a whole number of ticks, 0 or more";
+    private static final String INVALID_GROUP_IDS = "groupIds must be a list of group ids";
     private final BridgeContext ctx;
     private final FlowCommandHandler flowHandler;
 
@@ -83,9 +86,16 @@ public class GroupCommandHandler implements CommandHandler {
                 server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, INVALID_SEQUENTIAL_ORDER, Map.of(SEQUENTIAL_ORDER, sequentialOrder));
                 return;
             }
+            Optional<Integer> startDelay = readStartDelay(payload);
+            if (startDelay.isEmpty()) {
+                server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, INVALID_START_DELAY,
+                    Map.of(START_DELAY_TICKS, payload.path(START_DELAY_TICKS).toString()));
+                return;
+            }
 
             GroupRuntime newGroup = new GroupRuntime(id, name, "stopped", description, threads, outputMode, true);
             newGroup.sequentialOrder = SequentialOrder.fromValue(sequentialOrder).wireValue();
+            newGroup.startDelayTicks = startDelay.get();
             ctx.getGroupsById().put(id, newGroup);
             server.persistState();
 
@@ -157,7 +167,8 @@ public class GroupCommandHandler implements CommandHandler {
     /**
      * Fields of UPDATE_GROUP_CONFIG that are checked before the group changes; null when absent.
      */
-    private record GroupUpdate(String name, String outputMode, String sequentialOrder, List<String> flowIds) {
+    private record GroupUpdate(String name, String outputMode, String sequentialOrder, List<String> flowIds,
+                               Integer startDelayTicks) {
     }
 
     /**
@@ -195,14 +206,41 @@ public class GroupCommandHandler implements CommandHandler {
 
         List<String> flowIds = null;
         if (payload.hasNonNull("flowIds")) {
-            Optional<List<String>> ids = readFlowIds(payload.path("flowIds"));
+            Optional<List<String>> ids = readIds(payload.path("flowIds"));
             if (ids.isEmpty()) {
                 server.sendError(conn, commandId, INVALID_PAYLOAD, INVALID_FLOW_IDS, Map.of(GROUP_ID, group.id));
                 return Optional.empty();
             }
             flowIds = ids.get();
         }
-        return Optional.of(new GroupUpdate(newName, outputMode, sequentialOrder, flowIds));
+
+        Integer startDelayTicks = null;
+        if (payload.hasNonNull(START_DELAY_TICKS)) {
+            Optional<Integer> delay = readStartDelay(payload);
+            if (delay.isEmpty()) {
+                server.sendError(conn, commandId, INVALID_PAYLOAD, INVALID_START_DELAY,
+                    Map.of(START_DELAY_TICKS, payload.path(START_DELAY_TICKS).toString()));
+                return Optional.empty();
+            }
+            startDelayTicks = delay.get();
+        }
+        return Optional.of(new GroupUpdate(newName, outputMode, sequentialOrder, flowIds, startDelayTicks));
+    }
+
+    /**
+     * Reads the optional {@code startDelayTicks} of CREATE_GROUP or UPDATE_GROUP_CONFIG.
+     *
+     * @return the delay (0 when absent or null), or empty when it is not a whole number of 0 or more
+     */
+    private static Optional<Integer> readStartDelay(JsonNode payload) {
+        JsonNode node = payload.path(START_DELAY_TICKS);
+        if (node.isMissingNode() || node.isNull()) {
+            return Optional.of(0);
+        }
+        if (!node.isIntegralNumber() || !node.canConvertToInt() || node.asInt() < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(node.asInt());
     }
 
     /**
@@ -238,12 +276,15 @@ public class GroupCommandHandler implements CommandHandler {
             group.threads = Math.max(1, payload.path(THREADS).asInt(group.threads));
         }
 
-        // Output mode and sequential order are applied the next time the group starts
+        // Output mode, sequential order and start delay are applied the next time the group starts
         if (update.outputMode() != null) {
             group.outputMode = OutputMode.fromValue(update.outputMode()).wireValue();
         }
         if (update.sequentialOrder() != null) {
             group.sequentialOrder = SequentialOrder.fromValue(update.sequentialOrder()).wireValue();
+        }
+        if (update.startDelayTicks() != null) {
+            group.startDelayTicks = update.startDelayTicks();
         }
 
         // The flow order applies at once: every tick reads the flow list under the state lock
@@ -264,12 +305,73 @@ public class GroupCommandHandler implements CommandHandler {
     }
 
     /**
-     * Reads the {@code flowIds} array of UPDATE_GROUP_CONFIG.
+     * Handles the REORDER_GROUPS command: changes the order of the groups, which sets the order in
+     * which they send on each tick when the groups run in sequential mode. The listed groups go
+     * first, in the given order, and the others keep their relative order after them; unknown or
+     * repeated ids are ignored. Applies at once.
      *
-     * @param node the {@code flowIds} value
+     * @param conn the WebSocket connection
+     * @param payload the JSON payload, e.g. {@code { "groupIds": ["g2", "g1"] }}
+     * @param commandId the command identifier
+     */
+    public void handleReorderGroups(WebSocket conn, JsonNode payload, String commandId) {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        Optional<List<String>> groupIds = payload == null ? Optional.empty() : readIds(payload.path("groupIds"));
+        if (groupIds.isEmpty()) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, INVALID_GROUP_IDS, Map.of("field", "groupIds"));
+            return;
+        }
+
+        boolean changed;
+        synchronized (ctx.getStateLock()) {
+            changed = reorderGroups(ctx.getGroupsById(), groupIds.get());
+            if (changed) {
+                server.persistState();
+            }
+        }
+
+        server.sendAck(conn, commandId, "groups_reordered");
+        if (changed) {
+            server.logToBackend("info", SOURCE_GROUPS, "Changed the order of the groups", commandId);
+            server.broadcastGroupsUpdate();
+        }
+    }
+
+    /**
+     * Reorders the groups map: the listed groups go first, in the given order, and the others keep
+     * their relative order after them. Unknown or repeated ids are ignored. The caller must hold
+     * the state lock.
+     *
+     * @param groupsById the groups, in their current order (a map that keeps insertion order)
+     * @param groupIds   ids of the groups in their new order
+     * @return true if the order changed
+     */
+    static boolean reorderGroups(Map<String, GroupRuntime> groupsById, List<String> groupIds) {
+        Map<String, GroupRuntime> ordered = new java.util.LinkedHashMap<>();
+        for (String groupId : groupIds) {
+            GroupRuntime group = groupsById.get(groupId);
+            if (group != null) {
+                ordered.putIfAbsent(groupId, group);
+            }
+        }
+        for (Map.Entry<String, GroupRuntime> entry : groupsById.entrySet()) {
+            ordered.putIfAbsent(entry.getKey(), entry.getValue());
+        }
+        if (new ArrayList<>(ordered.keySet()).equals(new ArrayList<>(groupsById.keySet()))) {
+            return false;
+        }
+        groupsById.clear();
+        groupsById.putAll(ordered);
+        return true;
+    }
+
+    /**
+     * Reads an array of ids ({@code flowIds} of UPDATE_GROUP_CONFIG, {@code groupIds} of REORDER_GROUPS).
+     *
+     * @param node the array value
      * @return the ids, or empty if the value is not an array of strings
      */
-    private static Optional<List<String>> readFlowIds(JsonNode node) {
+    private static Optional<List<String>> readIds(JsonNode node) {
         if (!node.isArray()) {
             return Optional.empty();
         }
@@ -415,6 +517,7 @@ public class GroupCommandHandler implements CommandHandler {
             original.enabled
         );
         clone.sequentialOrder = original.sequentialOrder;
+        clone.startDelayTicks = original.startDelayTicks;
 
         // Clone flows
         for (FlowRuntime originalFlow : original.flows) {

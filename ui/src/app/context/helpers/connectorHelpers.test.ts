@@ -43,6 +43,7 @@ const group = (flows: Flow[]): Group => ({
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   expanded: true,
   enabled: true,
   flows,

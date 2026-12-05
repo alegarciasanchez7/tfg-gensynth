@@ -4,7 +4,7 @@ import { CoreCommands } from '../../core/bridge';
 import type { GroupState, FlowState, VariableState } from '../../core/types';
 import type { Variable, VariableType, VariableScope } from '../../types';
 import type { AppState, AppAction } from '../reducer';
-import { mapFlowFromCore, mapGroupFromCore, reorderFlows } from '../helpers/groupHelpers';
+import { mapFlowFromCore, mapGroupFromCore, reorderById, reorderFlows } from '../helpers/groupHelpers';
 import * as CRUDActions from '../crudActions';
 import type { CRUDActionContext } from '../crudActions';
 import type { CreateFlowOptions, FlowConfigUpdate, GroupConfigUpdate } from '../crudTypes';
@@ -214,6 +214,34 @@ export function useCrudActions({
         );
       } catch (error) {
         reportCommandError('GROUPS', `reorderGroupFlows(${groupId})`, error);
+        throw error;
+      }
+    },
+    [crudContext, state.groups, reportCommandError, dispatch, optimisticManager],
+  );
+
+  const reorderGroups = useCallback(
+    async (groupIds: string[]) => {
+      const previousGroups = state.groups;
+      try {
+        await executeOptimisticUpdate(
+          {
+            optimisticManager,
+            commandType: 'REORDER_GROUPS',
+            resourceId: 'groups',
+          },
+          {
+            applyOptimistic: () => {
+              dispatch({ type: 'SET_GROUPS', payload: reorderById(previousGroups, groupIds) });
+            },
+            rollback: () => {
+              dispatch({ type: 'SET_GROUPS', payload: previousGroups });
+            },
+            send: () => CRUDActions.reorderGroups(crudContext, groupIds),
+          }
+        );
+      } catch (error) {
+        reportCommandError('GROUPS', 'reorderGroups', error);
         throw error;
       }
     },
@@ -592,6 +620,7 @@ export function useCrudActions({
     deleteGroup,
     updateGroupConfig,
     reorderGroupFlows,
+    reorderGroups,
     createFlow,
     deleteFlow,
     updateFlowConfig,
@@ -601,7 +630,7 @@ export function useCrudActions({
     deleteVariable,
     updateVariable,
   }), [
-    createGroup, deleteGroup, updateGroupConfig, reorderGroupFlows, createFlow, deleteFlow,
+    createGroup, deleteGroup, updateGroupConfig, reorderGroupFlows, reorderGroups, createFlow, deleteFlow,
     updateFlowConfig, cloneGroup, cloneFlow, createVariable, deleteVariable, updateVariable,
   ]);
 }

@@ -11,6 +11,7 @@ export const mockGroups: Group[] = [
     threads: 4,
     outputMode: 'parallel',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [
@@ -74,6 +75,7 @@ export const mockGroups: Group[] = [
     threads: 2,
     outputMode: 'sequential',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: false,
     enabled: true,
     flows: [
@@ -120,6 +122,7 @@ export const mockGroups: Group[] = [
     threads: 8,
     outputMode: 'parallel',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: false,
     enabled: true,
     flows: [

@@ -68,6 +68,35 @@ describe('validateCommand group order fields', () => {
   });
 });
 
+describe('validateCommand groups order, start delay and groups mode', () => {
+  it('accepts a whole start delay of 0 or more', () => {
+    expect(validateCommand('CREATE_GROUP', { name: 'G', startDelayTicks: 0 })).toBeNull();
+    expect(validateCommand('UPDATE_GROUP_CONFIG', { groupId: 'g1', startDelayTicks: 12 })).toBeNull();
+  });
+
+  it('rejects a negative or decimal start delay', () => {
+    expect(validateCommand('CREATE_GROUP', { name: 'G', startDelayTicks: -1 })?.message).toMatch(/startDelayTicks/);
+    expect(validateCommand('UPDATE_GROUP_CONFIG', { groupId: 'g1', startDelayTicks: 1.5 })?.message).toMatch(/startDelayTicks/);
+  });
+
+  it('needs a list of group ids to reorder the groups', () => {
+    expect(validateCommand('REORDER_GROUPS', { groupIds: ['g2', 'g1'] })).toBeNull();
+    expect(validateCommand('REORDER_GROUPS', { groupIds: 'g1' } as unknown as { groupIds: string[] })?.message)
+      .toMatch(/groupIds/);
+    expect(validateCommand('REORDER_GROUPS', undefined as unknown as { groupIds: string[] })?.message).toMatch(/groupIds/);
+  });
+
+  it('accepts the tick, the groups mode or both in UPDATE_SETTINGS', () => {
+    const tick = { mode: 'FIXED_RATE' as const, value: 1, unit: 'SECONDS' as const };
+    expect(validateCommand('UPDATE_SETTINGS', { groupsMode: 'sequential' })).toBeNull();
+    expect(validateCommand('UPDATE_SETTINGS', { tick })).toBeNull();
+    expect(validateCommand('UPDATE_SETTINGS', { tick, groupsMode: 'parallel' })).toBeNull();
+    expect(validateCommand('UPDATE_SETTINGS', {})?.message).toMatch(/tick o groupsMode/);
+    expect(validateCommand('UPDATE_SETTINGS', { groupsMode: 'fifo' } as unknown as { groupsMode: 'parallel' })?.message)
+      .toMatch(/groupsMode/);
+  });
+});
+
 describe('validateCommand OPEN_OUTPUT_FOLDER', () => {
   it('needs no payload: the Core chooses the folder', () => {
     expect(validateCommand('OPEN_OUTPUT_FOLDER', undefined)).toBeNull();
@@ -121,7 +150,8 @@ describe('validateCommand per command type', () => {
       ['CLONE_GROUP', 'El comando CLONE_GROUP requiere groupId'],
       ['CLONE_FLOW', 'El comando CLONE_FLOW requiere groupId y flowId'],
       ['UI_LOG', 'El comando UI_LOG requiere message'],
-      ['UPDATE_SETTINGS', 'El comando UPDATE_SETTINGS requiere tick con mode, value y unit'],
+      ['UPDATE_SETTINGS', 'El comando UPDATE_SETTINGS requiere tick o groupsMode'],
+      ['REORDER_GROUPS', 'El comando REORDER_GROUPS requiere groupIds (lista de ids)'],
       ['INSTALL_UPDATE', 'El comando INSTALL_UPDATE requiere version'],
     ];
     for (const [type, message] of cases) {

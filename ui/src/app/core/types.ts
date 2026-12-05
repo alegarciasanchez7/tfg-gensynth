@@ -1,4 +1,4 @@
-import type { Group, MessageFormat, OutputFolderInfo, ProjectSettings, TickSettings, Variable, VariableScope } from '../types';
+import type { Group, OutputMode, MessageFormat, OutputFolderInfo, ProjectSettings, TickSettings, Variable, VariableScope } from '../types';
 
 /**
  * Tipos para la comunicación con el Core Java
@@ -202,6 +202,7 @@ export type UICommandType =
   | 'CLONE_GROUP'
   | 'CLONE_FLOW'
   | 'UPDATE_GROUP_CONFIG'
+  | 'REORDER_GROUPS'
   | 'UPDATE_FLOW_CONFIG'
   | 'UPDATE_VARIABLE'
   | 'CREATE_GROUP'
@@ -251,6 +252,8 @@ export interface CreateGroupCommandPayload {
   outputMode?: string;
   /** 'flow' | 'random' | 'generated'; any other value is rejected with INVALID_PAYLOAD. */
   sequentialOrder?: string;
+  /** Ticks to wait after START (integer >= 0, missing = 0). */
+  startDelayTicks?: number;
   description?: string;
   clientRequestId?: string; // For optimistic UI correlation
 }
@@ -316,6 +319,8 @@ export interface UpdateGroupCommandPayload {
   sequentialOrder?: string;
   /** New order of the group's flows (applied at once); flows not listed keep their order after them. */
   flowIds?: string[];
+  /** Ticks to wait after START (integer >= 0); applied the next time the group starts. */
+  startDelayTicks?: number;
   description?: string;
   enabled?: boolean;
 }
@@ -382,8 +387,15 @@ export interface ImportStateCommandPayload {
   settings?: ProjectSettings;
 }
 
+/** At least one of the two settings. */
 export interface UpdateSettingsCommandPayload {
-  tick: TickSettings;
+  tick?: TickSettings;
+  groupsMode?: OutputMode;
+}
+
+/** New order of the groups (applied at once); groups not listed keep their order after them. */
+export interface ReorderGroupsCommandPayload {
+  groupIds: string[];
 }
 
 export interface UpdateOutputFolderCommandPayload {
@@ -481,6 +493,7 @@ export interface UICommandPayloadMap {
   CLONE_GROUP: CloneGroupCommandPayload;
   CLONE_FLOW: CloneFlowCommandPayload;
   UPDATE_GROUP_CONFIG: UpdateGroupCommandPayload;
+  REORDER_GROUPS: ReorderGroupsCommandPayload;
   UPDATE_FLOW_CONFIG: UpdateFlowCommandPayload;
   UPDATE_VARIABLE: UpdateVariableCommandPayload;
   CREATE_GROUP: CreateGroupCommandPayload;
@@ -578,6 +591,8 @@ export interface GroupState {
   outputMode: string;
   /** Missing in projects or cores older than 0.5.2: means 'flow'. */
   sequentialOrder?: string;
+  /** Missing in projects or cores older than 0.6.2: means 0. */
+  startDelayTicks?: number;
   enabled: boolean;
   flows: FlowState[];
 }

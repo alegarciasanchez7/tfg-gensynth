@@ -64,6 +64,9 @@ final class ProjectSummary {
         lines.add(new AttributedString(String.valueOf(report.file().getFileName()), AttributedStyle.BOLD));
         boolean hasProblems = !report.problems().isEmpty();
         add("", false, plain(tickText(settings)));
+        if (settings.groupsMode() == OutputMode.SEQUENTIAL) {
+            add("", false, plain("Groups run: sequential (one after another on each tick, in this order)"));
+        }
         if (groups.isEmpty()) {
             add("", !hasProblems, plain("(no groups)"));
         }
@@ -88,6 +91,10 @@ final class ProjectSummary {
         StringBuilder text = new StringBuilder("Group \"" + group.getName() + "\" (");
         text.append(OutputMode.SEQUENTIAL.wireValue().equals(group.getOutputMode()) ? "sequential" : "parallel");
         text.append(", ").append(flows.size()).append(flows.size() == 1 ? " flow" : " flows");
+        int delay = group.getStartDelayTicks();
+        if (delay > 0) {
+            text.append(", starts after ").append(delay).append(delay == 1 ? " tick" : " ticks");
+        }
         text.append(group.isEnabled() ? ")" : ", disabled)");
         add("", last, plain(text.toString()));
 

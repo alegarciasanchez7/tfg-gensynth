@@ -42,6 +42,7 @@ const group = (id: string, flows: Flow[], overrides: Partial<Group> = {}): Group
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow',
+  startDelayTicks: 0,
   expanded: true,
   enabled: true,
   flows,
@@ -261,7 +262,7 @@ describe('buildDiscardAllCommands', () => {
   });
 
   it('recreates deleted variables and reverts the tick settings', () => {
-    const fastTicks = { tick: { mode: 'FIXED_RATE' as const, value: 100, unit: 'MILLISECONDS' as const } };
+    const fastTicks = { tick: { mode: 'FIXED_RATE' as const, value: 100, unit: 'MILLISECONDS' as const }, groupsMode: 'parallel' as const };
 
     const commands = buildDiscardAllCommands(saved, saved.groups, [], fastTicks);
 

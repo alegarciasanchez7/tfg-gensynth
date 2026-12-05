@@ -29,6 +29,7 @@ const group = (id: string, flows: Flow[]): Group => ({
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow',
+  startDelayTicks: 0,
   expanded: false,
   enabled: true,
   flows,

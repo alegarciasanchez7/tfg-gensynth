@@ -63,6 +63,7 @@ export function getGroupComparable(group: Group) {
     threads: legacyGroupFields(group).threads,
     outputMode: group.outputMode,
     sequentialOrder: group.sequentialOrder,
+    startDelayTicks: group.startDelayTicks,
     enabled: group.enabled,
     flows: (group.flows || []).map(getFlowComparable),
   };
@@ -98,10 +99,10 @@ function dirtyStateWithoutBaseline(currentGroups: Group[], currentVariables: Var
   return { isDirty, dirtyItems };
 }
 
-/** Whether both project settings are known and their tick clocks differ. */
+/** Whether both project settings are known and their tick clocks or groups modes differ. */
 function settingsChanged(saved?: ProjectSettings, current?: ProjectSettings): boolean {
   if (!saved || !current) return false;
-  return !tickSettingsEqual(saved.tick, current.tick);
+  return !tickSettingsEqual(saved.tick, current.tick) || saved.groupsMode !== current.groupsMode;
 }
 
 /** Whether two values differ once serialized (the comparables keep a stable key order). */
@@ -180,9 +181,11 @@ export function computeDirtyState(
   const savedVarsMap = new Map<string, Variable>(savedState.variables.map((v) => [v.id, v]));
 
   // Check deleted groups or variables
+  // The order of the groups is saved too: it sets the order of the groups in sequential mode
   let isDirtyOverall = settingsChanged(savedState.settings, currentSettings)
     || currentGroups.length !== savedState.groups.length
-    || currentVariables.length !== savedState.variables.length;
+    || currentVariables.length !== savedState.variables.length
+    || currentGroups.some((group, index) => savedState.groups[index]?.id !== group.id);
 
   // Check current groups, then current variables (every entity is checked to mark all of them)
   for (const group of currentGroups) {

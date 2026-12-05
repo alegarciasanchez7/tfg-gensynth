@@ -80,6 +80,65 @@ function SelectField<T extends string>({
   );
 }
 
+/** Largest start delay the Core accepts (a Java int). */
+const MAX_START_DELAY = 2_147_483_647;
+
+/**
+ * Ticks the group waits after START before sending. Typed freely and sent when it loses focus
+ * or on Enter, only when it is a whole number of 0 or more.
+ */
+function StartDelayField({
+  value,
+  onCommit,
+}: Readonly<{
+  value: number;
+  onCommit: (value: number) => void;
+}>) {
+  const [draft, setDraft] = useState(String(value));
+  // Show the new value when it changes elsewhere (discard, Core update): adjusting state while rendering
+  const [shownValue, setShownValue] = useState(value);
+  if (shownValue !== value) {
+    setShownValue(value);
+    setDraft(String(value));
+  }
+
+  const parsed = draft.trim() === '' ? Number.NaN : Number(draft);
+  const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_START_DELAY;
+  const commit = () => {
+    if (valid && parsed !== value) onCommit(parsed);
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="group-start-delay" className="text-[10px] text-[var(--c-tx4)] tracking-wider uppercase"
+        style={{ fontFamily: 'JetBrains Mono, monospace' }}>
+        Start Delay (ticks)
+      </label>
+      <input
+        id="group-start-delay"
+        type="number"
+        min={0}
+        step={1}
+        value={draft}
+        aria-invalid={!valid}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={e => {
+          if (e.key === 'Enter') commit();
+        }}
+        className="bg-[var(--c-bg1)] border border-[var(--c-br1)] rounded px-2.5 py-1.5 text-xs text-[var(--c-tx1)] outline-none focus:border-cyan-500/50 focus:bg-[var(--c-bg4)] transition-all aria-[invalid=true]:border-red-500/60"
+        style={{ fontFamily: 'JetBrains Mono, monospace' }}
+      />
+      <span className={`text-[9px] ${valid ? 'text-[var(--c-tx4)]' : 'text-red-500'}`}
+        style={{ fontFamily: 'JetBrains Mono, monospace' }}>
+        {valid
+          ? 'Ticks the group waits after START before its first messages (0 = none). Applies on next start.'
+          : 'Enter a whole number of ticks, 0 or more.'}
+      </span>
+    </div>
+  );
+}
+
 function FlowSummaryRow({
   flow,
   position,
@@ -289,6 +348,10 @@ export function GroupWorkspace({ group }: Readonly<GroupWorkspaceProps>) {
             onChange={sequentialOrder => handleUpdate({ sequentialOrder })}
             hint={sequentialOrderHint}
             disabled={!isSequential}
+          />
+          <StartDelayField
+            value={group.startDelayTicks}
+            onCommit={startDelayTicks => handleUpdate({ startDelayTicks })}
           />
           <EditableField
             label="Description"

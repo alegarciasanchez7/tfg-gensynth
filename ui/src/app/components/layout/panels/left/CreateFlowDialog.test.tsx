@@ -75,6 +75,7 @@ describe('CreateFlowDialog', () => {
     threads: 1,
     outputMode: 'parallel',
     sequentialOrder: 'flow' as const,
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [createdFlow('e1', 'Sensor 1'), createdFlow('e2', 'Sensor 2')],

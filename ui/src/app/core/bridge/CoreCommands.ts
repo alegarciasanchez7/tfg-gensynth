@@ -16,11 +16,13 @@ export const CoreCommands = {
   startGroup: (groupId: string) => bridge.send('START_GROUP', { groupId }),
   stopGroup: (groupId: string) => bridge.send('STOP_GROUP', { groupId }),
   pauseGroup: (groupId: string) => bridge.send('PAUSE_GROUP', { groupId }),
-  createGroup: (config: { name: string; threads?: number; outputMode?: string; sequentialOrder?: string }) =>
+  createGroup: (config: { name: string; threads?: number; outputMode?: string; sequentialOrder?: string; startDelayTicks?: number }) =>
     bridge.send('CREATE_GROUP', config),
   deleteGroup: (groupId: string) => bridge.send('DELETE_GROUP', { groupId }),
-  updateGroup: (config: { groupId: string; name?: string; threads?: number; outputMode?: string; sequentialOrder?: string; flowIds?: string[] }) =>
+  updateGroup: (config: { groupId: string; name?: string; threads?: number; outputMode?: string; sequentialOrder?: string; flowIds?: string[]; startDelayTicks?: number }) =>
     bridge.send('UPDATE_GROUP_CONFIG', config),
+  /** Changes the order of the groups at once; groups not listed keep their order after them. */
+  reorderGroups: (groupIds: string[]) => bridge.send('REORDER_GROUPS', { groupIds }),
 
   // Flows
   createFlow: (config: { groupId: string; name: string; technology: string; host: string; port: number }) =>
@@ -59,7 +61,7 @@ export const CoreCommands = {
     bridge.send<'EXPORT_STATE', StateFileResponsePayload>('EXPORT_STATE', { filePath }),
 
   // Project settings
-  updateSettings: (settings: ProjectSettings) => bridge.send('UPDATE_SETTINGS', settings),
+  updateSettings: (settings: Partial<ProjectSettings>) => bridge.send('UPDATE_SETTINGS', settings),
 
   // Preferences of this computer
   updateOutputFolder: (path: string | null) =>

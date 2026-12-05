@@ -14,6 +14,7 @@ import com.gensynth.core.clock.TickClockImpl;
 import com.gensynth.core.connectors.plugin.PluginInstallerImpl;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.plugin.api.ConnectorSession;
+import com.gensynth.core.model.OutputMode;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.model.StartProblem;
 import com.gensynth.core.model.TickSettings;
@@ -73,6 +74,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         "CREATE_GROUP",
         "DELETE_GROUP",
         "UPDATE_GROUP_CONFIG",
+        "REORDER_GROUPS",
         "CREATE_FLOW",
         "DELETE_FLOW",
         "UPDATE_FLOW_CONFIG",
@@ -150,6 +152,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
 
     final TemplateEngine templateEngine = new TemplateEngine();
     String currentOutputDir = null;
+    /** How the groups run relative to each other on each tick (project setting); read by the clock thread. */
+    volatile OutputMode groupsMode = OutputMode.PARALLEL;
     /** Shows the session folder in the file explorer (OPEN_OUTPUT_FOLDER); replaceable in tests. */
     final AtomicReference<IFolderOpener> folderOpener = new AtomicReference<>(new DesktopFolderOpener());
     /** Set on the browser thread, read when a project arrives from outside (WebSocket, macOS). */
@@ -471,6 +475,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         }
 
         tickClock.shutdown();
+        flowCommandHandler.shutdown();
         scheduler.shutdownNow();
         try {
             stop(1000);
@@ -592,6 +597,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "CREATE_GROUP" -> groupCommandHandler.handleCreateGroup(conn, payload, commandId);
             case "DELETE_GROUP" -> groupCommandHandler.handleDeleteGroup(conn, payload, commandId);
             case "UPDATE_GROUP_CONFIG" -> groupCommandHandler.handleUpdateGroupConfig(conn, payload, commandId);
+            case "REORDER_GROUPS" -> groupCommandHandler.handleReorderGroups(conn, payload, commandId);
             case "CREATE_FLOW" -> flowCommandHandler.handleCreateFlow(conn, payload, commandId);
             case "DELETE_FLOW" -> flowCommandHandler.handleDeleteFlow(conn, payload, commandId);
             case "UPDATE_FLOW_CONFIG" -> flowCommandHandler.handleUpdateFlowConfig(conn, payload, commandId);

@@ -5,7 +5,7 @@
 
 import { createContext } from 'react';
 import type React from 'react';
-import type { Group, TickSettings, Variable, VariableScope, VariableType } from '../types';
+import type { Group, OutputMode, TickSettings, Variable, VariableScope, VariableType } from '../types';
 import type { PickedProjectFile } from '../core/fileStorage';
 import type { UpdateCheckPayload } from '../core/types';
 import type { AppAction, AppState } from './reducer';
@@ -34,6 +34,8 @@ export interface AppContextValue {
 
     // Project settings
     updateTickSettings: (tick: TickSettings) => Promise<void>;
+    /** Changes how the groups run relative to each other on each tick (project setting). */
+    updateGroupsMode: (groupsMode: OutputMode) => Promise<void>;
     /** Changes the folder of the generated files on this computer (null = default one). */
     setOutputFolder: (path: string | null) => Promise<void>;
     /** Shows the folder of the current session in the file explorer. */
@@ -69,6 +71,8 @@ export interface AppContextValue {
     updateGroupConfig: (groupId: string, config: GroupConfigUpdate, name?: string) => Promise<void>;
     /** Changes the order of a group's flows (the order of the messages of a sequential group). */
     reorderGroupFlows: (groupId: string, flowIds: string[]) => Promise<void>;
+    /** Changes the order of the groups (the order in which they send when they run sequentially). */
+    reorderGroups: (groupIds: string[]) => Promise<void>;
     cloneGroup: (groupId: string, count: number, namingPattern?: string) => void;
     
     // Flows: CRUD

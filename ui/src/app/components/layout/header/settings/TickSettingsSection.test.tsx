@@ -14,8 +14,8 @@ const updateTickSettings = vi.fn();
 
 function renderWith(tick: TickSettings, extraState: Record<string, unknown> = {}) {
   mockUseApp.mockReturnValue({
-    state: { settings: { tick }, systemStatus: 'stopped', metrics: null, ...extraState },
-    actions: { updateTickSettings },
+    state: { settings: { tick, groupsMode: 'parallel' }, systemStatus: 'stopped', metrics: null, ...extraState },
+    actions: { updateTickSettings, updateGroupsMode: vi.fn() },
   });
   return render(<TickSettingsSection />);
 }
@@ -107,7 +107,7 @@ describe('TickSettingsSection', () => {
 
     mockUseApp.mockReturnValue({
       state: { settings: { tick: { ...oneSecond, value: 3 } }, systemStatus: 'stopped', metrics: null },
-      actions: { updateTickSettings },
+      actions: { updateTickSettings, updateGroupsMode: vi.fn() },
     });
     rerender(<TickSettingsSection />);
     expect(screen.getByLabelText('Tick period value')).toHaveValue(3);

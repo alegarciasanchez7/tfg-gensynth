@@ -23,6 +23,7 @@ import com.gensynth.core.model.SequentialOrder;
 import com.gensynth.core.ws.dispatch.FlowMessagePublisher;
 import com.gensynth.core.ws.dispatch.ParallelGroupDispatcher;
 import com.gensynth.core.ws.dispatch.SequentialGroupDispatcher;
+import com.gensynth.core.ws.dispatch.SequentialGroupsRunner;
 import com.gensynth.core.flow.FlowFormats;
 import com.gensynth.core.flow.TemplateEngine;
 import com.gensynth.core.util.NamingPattern;
@@ -72,10 +73,8 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
     private final BridgeContext ctx;
     private final IFlowMessageHandler messageHandler;
-
-    /** The flows of one group due on a tick, with the global tick and the group tick they were due on. */
-    private record GroupWork(IGroupDispatcher dispatcher, List<FlowRuntime> dueFlows, long tickNumber, long groupTick) {
-    }
+    /** Runs the groups one after another in sequential groups mode; created the first time it is needed. */
+    private SequentialGroupsRunner groupsRunner;
 
     public FlowCommandHandler(BridgeContext ctx) {
         this.ctx = ctx;
@@ -458,6 +457,8 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
 
         group.dispatcher = createDispatcher(group);
         group.startTick = 0;
+        // The start delay is waited when the group starts, not when it resumes
+        group.pendingStartDelay = resuming ? 0 : group.startDelayTicks;
         group.status = RUNNING;
     }
 
@@ -773,15 +774,20 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     /**
      * Dispatches one global tick: for every running group, the enabled flows that are due on
      * this tick (one message every {@code everyTicks} ticks, counted from the group's first
-     * tick) are handed to the group's dispatcher. Dispatchers never block on network I/O, so
-     * a slow group does not delay the others. Paused and stopped groups are skipped.
+     * tick, which comes after its start delay) are handed to the group's dispatcher. Paused and
+     * stopped groups are skipped.
+     *
+     * When the groups run in parallel (project setting), each group's dispatcher gets its flows
+     * at once; dispatchers never block on network I/O, so a slow group does not delay the others.
+     * When they run sequentially, the work of the tick goes to the {@link SequentialGroupsRunner},
+     * which runs the groups one after another in the order of the group list.
      *
      * @param tickNumber sequential tick number
      * @return true if at least one message was generated or handed to a sender
      */
     @Override
     public boolean onTick(long tickNumber) {
-        List<GroupWork> work = new ArrayList<>();
+        List<SequentialGroupsRunner.GroupTick> work = new ArrayList<>();
         synchronized (ctx.getStateLock()) {
             // Snapshot under the lock; generating and publishing happen outside it
             for (GroupRuntime group : ctx.getGroupsById().values()) {
@@ -789,7 +795,11 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                     continue;
                 }
                 if (group.startTick == 0) {
-                    group.startTick = tickNumber;
+                    group.startTick = tickNumber + group.pendingStartDelay;
+                }
+                if (tickNumber < group.startTick) {
+                    // Still waiting its start delay
+                    continue;
                 }
                 List<FlowRuntime> due = new ArrayList<>();
                 for (FlowRuntime flow : group.flows) {
@@ -801,16 +811,40 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 }
                 if (!due.isEmpty()) {
                     // Ticks since the group started: same reference as everyTicks, used by the outage rule
-                    work.add(new GroupWork(group.dispatcher, due, tickNumber, tickNumber - group.startTick));
+                    work.add(new SequentialGroupsRunner.GroupTick(group, group.dispatcher, due, tickNumber,
+                        tickNumber - group.startTick));
                 }
             }
         }
 
+        if (work.isEmpty()) {
+            return false;
+        }
+        if (ctx.getGroupsMode() == OutputMode.SEQUENTIAL) {
+            return groupsRunner().submit(work);
+        }
         boolean dispatched = false;
-        for (GroupWork groupWork : work) {
+        for (SequentialGroupsRunner.GroupTick groupWork : work) {
             dispatched |= groupWork.dispatcher().dispatch(groupWork.dueFlows(), groupWork.tickNumber(), groupWork.groupTick());
         }
         return dispatched;
+    }
+
+    private synchronized SequentialGroupsRunner groupsRunner() {
+        if (groupsRunner == null) {
+            groupsRunner = new SequentialGroupsRunner(messageHandler, SequentialGroupsRunner.DEFAULT_TICK_CAPACITY);
+        }
+        return groupsRunner;
+    }
+
+    /**
+     * Stops the sequential groups runner, if it was started. Called when the engine shuts down.
+     */
+    public synchronized void shutdown() {
+        if (groupsRunner != null) {
+            groupsRunner.shutdown();
+            groupsRunner = null;
+        }
     }
 
     /**

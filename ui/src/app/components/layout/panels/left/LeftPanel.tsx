@@ -36,6 +36,10 @@ interface LeftPanelProps {
   onUpdateFlowConfig: (groupId: string, flowId: string, config: FlowConfigUpdate, name?: string) => Promise<void>;
   onCloneGroup: (groupId: string, count: number, namingPattern?: string) => void;
   onCloneFlow: (groupId: string, flowId: string, count: number, namingPattern?: string) => void;
+  /** Changes the order of the groups (the order in which they send when they run sequentially). */
+  onReorderGroups?: (groupIds: string[]) => Promise<void>;
+  /** Whether the groups send one after another (Settings → Simulation → Groups run). */
+  groupsRunSequentially?: boolean;
 }
 
 export function LeftPanel({
@@ -55,6 +59,8 @@ export function LeftPanel({
   onCloneGroup,
   onCloneFlow,
   onDeleteFlow,
+  onReorderGroups,
+  groupsRunSequentially = false,
 }: Readonly<LeftPanelProps>) {
   const [width, setWidth] = useState(260);
   const [collapsed, setCollapsed] = useState(false);
@@ -64,6 +70,17 @@ export function LeftPanel({
   const [groupName, setGroupName] = useState('');
   const [groupDescription, setGroupDescription] = useState('');
   const [isCreateFlowOpen, setIsCreateFlowOpen] = useState(false);
+
+  /** Swaps a group with the one above or below it. */
+  const moveGroup = (index: number, direction: 'up' | 'down') => {
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (!onReorderGroups || target < 0 || target >= groups.length) return;
+    const ids = groups.map(g => g.id);
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    onReorderGroups(ids).catch(error => {
+      toast.error(commandErrorMessage(error, 'Unable to change the order of the groups'));
+    });
+  };
 
   const startX = useRef(0);
   const startW = useRef(0);
@@ -287,11 +304,25 @@ export function LeftPanel({
 
 
 
+      {groupsRunSequentially && groups.length > 0 && (
+        <div
+          className="px-3 py-1.5 border-b border-[var(--c-br2)] text-[9px] text-cyan-500 shrink-0"
+          style={{ fontFamily: 'JetBrains Mono, monospace' }}
+          title="Settings → Simulation → Groups run. Change the order with Move up / Move down in the group menu (⋮)."
+        >
+          Groups run sequentially: 1 → {groups.length} on each tick
+        </div>
+      )}
+
       {/* Groups list */}
       <div className="flex-1 overflow-y-auto py-1">
-        {groups.map(group => (
+        {groups.map((group, index) => (
           <GroupItem
             key={group.id}
+            onMove={onReorderGroups ? direction => moveGroup(index, direction) : undefined}
+            isFirst={index === 0}
+            isLast={index === groups.length - 1}
+            position={groupsRunSequentially ? index + 1 : undefined}
             group={group}
             selection={selection}
             formatTemplate={formatTemplate}
