@@ -303,6 +303,7 @@ export function FlowWorkspace({ flow, group, template, onTemplateChange }: Reado
           onConnectorVersionChange={handleConnectorVersionChange}
           onConnectorConfigChange={handleConnectorConfigChange}
           onEventLossChange={handleUpdateConfig}
+          onOutputChange={(outputId) => handleUpdateConfig({ outputId })}
         />
 
         {/* RIGHT: Format editor */}
@@ -370,7 +371,7 @@ export function FlowWorkspace({ flow, group, template, onTemplateChange }: Reado
           {/* Preview label */}
           <div className="px-3 py-1.5 border-t border-[var(--c-br2)] bg-[var(--c-bg2)] flex items-center gap-2 shrink-0">
             <span className="text-[9px] text-[var(--c-tx5)] tracking-widest" style={{ fontFamily: 'JetBrains Mono, monospace' }}>
-              LIVE PREVIEW ↓ see bottom panel
+              LIVE MESSAGES ↓ see the Live tab below
             </span>
           </div>
         </div>

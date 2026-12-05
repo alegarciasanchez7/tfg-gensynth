@@ -187,3 +187,53 @@ describe('rootReducer', () => {
     });
   });
 });
+
+describe('rootReducer shared outputs', () => {
+  const readings = { id: 'o1', name: 'readings', technology: 'file', connectorConfig: {} };
+  const baseline = (): AppState => ({
+    ...initialState,
+    savedState: { groups: [], variables: [], settings: DEFAULT_PROJECT_SETTINGS, outputs: [readings] },
+    outputs: [readings],
+  });
+
+  it('marks a new or changed output as unsaved, and a deleted one makes the project unsaved', () => {
+    const added = rootReducer(baseline(), { type: 'SET_OUTPUTS', payload: [readings, { ...readings, id: 'o2', name: 'b' }] });
+    expect(added.isDirty).toBe(true);
+    expect([...added.dirtyItems.outputIds]).toEqual(['o2']);
+
+    const renamed = rootReducer(baseline(), { type: 'SET_OUTPUTS', payload: [{ ...readings, name: 'measures' }] });
+    expect([...renamed.dirtyItems.outputIds]).toEqual(['o1']);
+
+    const deleted = rootReducer(baseline(), { type: 'SET_OUTPUTS', payload: [] });
+    expect(deleted.isDirty).toBe(true);
+  });
+
+  it('discards the changes of one output or of the whole project', () => {
+    const changed = rootReducer(baseline(), { type: 'SET_OUTPUTS', payload: [{ ...readings, name: 'measures' }, { ...readings, id: 'o2' }] });
+
+    const reverted = rootReducer(changed, { type: 'DISCARD_ITEM_CHANGES', payload: { type: 'output', id: 'o1' } });
+    expect(reverted.outputs.map((output) => output.name)).toEqual(['readings', 'readings']);
+    expect(reverted.isDirty).toBe(true);
+
+    const all = rootReducer(changed, { type: 'DISCARD_ALL_CHANGES' });
+    expect(all.outputs).toEqual([readings]);
+    expect(all.isDirty).toBe(false);
+  });
+
+  it('takes the outputs of a loaded project as its baseline, and an older core keeps the current ones', () => {
+    const loaded = rootReducer(initialState, {
+      type: 'LOAD_INITIAL_STATE',
+      payload: { groups: [], variables: [], outputs: [readings], file: { fileName: 'p.gsynth', filePath: null, fileHandle: null } },
+    });
+    expect(loaded.outputs).toEqual([readings]);
+    expect(loaded.savedState?.outputs).toEqual([readings]);
+    expect(loaded.isDirty).toBe(false);
+
+    const resync = rootReducer(loaded, { type: 'LOAD_INITIAL_STATE', payload: { groups: [], variables: [] } });
+    expect(resync.outputs).toEqual([readings]);
+  });
+
+  it('a new project has no outputs', () => {
+    expect(rootReducer(baseline(), { type: 'NEW_PROJECT' }).outputs).toEqual([]);
+  });
+});

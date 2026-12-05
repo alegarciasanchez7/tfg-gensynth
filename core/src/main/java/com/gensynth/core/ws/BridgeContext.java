@@ -10,6 +10,9 @@ import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.core.flow.TemplateEngine;
 import com.gensynth.core.model.OutputMode;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
+import com.gensynth.core.connectors.runtime.SharedSessionRegistry;
+import com.gensynth.core.ws.runtime.OutputMonitor;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.persistence.StateRepository;
 import com.gensynth.core.ws.runtime.GroupRuntime;
@@ -41,6 +44,27 @@ public class BridgeContext {
 
     public Map<String, GroupRuntime> getGroupsById() {
         return server.groupsById;
+    }
+
+    /**
+     * @return the last messages of every flow, for the live monitor
+     */
+    public OutputMonitor getOutputMonitor() {
+        return server.outputMonitor;
+    }
+
+    /**
+     * @return the open connector sessions of the shared outputs
+     */
+    public SharedSessionRegistry getSharedSessions() {
+        return server.sharedSessions;
+    }
+
+    /**
+     * @return the shared outputs of the project, by id, in their order (guarded by the state lock)
+     */
+    public Map<String, SharedOutput> getOutputsById() {
+        return server.outputsById;
     }
 
     public Map<String, Variable> getVariablesById() {

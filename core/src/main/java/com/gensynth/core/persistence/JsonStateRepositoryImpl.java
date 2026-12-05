@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.gensynth.core.model.GroupDefinition;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,7 @@ public class JsonStateRepositoryImpl implements StateRepository {
     private static final String GROUPS_FILE = "groups.json";
     private static final String VARIABLES_FILE = "variables.json";
     private static final String SETTINGS_FILE = "settings.json";
+    private static final String OUTPUTS_FILE = "outputs.json";
 
     private final String stateDirectory;
     private final ObjectMapper objectMapper;
@@ -196,9 +198,48 @@ public class JsonStateRepositoryImpl implements StateRepository {
     }
 
     @Override
+    public List<SharedOutput> loadOutputs() throws StateRepositoryException {
+        if (!initialized) {
+            throw new StateRepositoryException("Repository not initialized");
+        }
+        File file = new File(stateDirectory, OUTPUTS_FILE);
+        if (!file.exists()) {
+            return new ArrayList<>();
+        }
+        try {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> data = objectMapper.readValue(file, List.class);
+            List<SharedOutput> outputs = new ArrayList<>();
+            for (Map<String, Object> outputData : data) {
+                outputs.add(SharedOutput.fromPayload(outputData));
+            }
+            return outputs;
+        } catch (IOException | IllegalArgumentException e) {
+            throw new StateRepositoryException("Failed to load shared outputs from " + file.getAbsolutePath(), e);
+        }
+    }
+
+    @Override
+    public void saveOutputs(List<SharedOutput> outputs) throws StateRepositoryException {
+        if (!initialized) {
+            throw new StateRepositoryException("Repository not initialized");
+        }
+        File file = new File(stateDirectory, OUTPUTS_FILE);
+        try {
+            List<Map<String, Object>> data = new ArrayList<>();
+            for (SharedOutput output : outputs) {
+                data.add(output.toPayload());
+            }
+            objectMapper.writeValue(file, data);
+        } catch (IOException e) {
+            throw new StateRepositoryException("Failed to save shared outputs to " + file.getAbsolutePath(), e);
+        }
+    }
+
+    @Override
     public void clear() throws StateRepositoryException {
         try {
-            for (String fileName : List.of(GROUPS_FILE, VARIABLES_FILE, SETTINGS_FILE)) {
+            for (String fileName : List.of(GROUPS_FILE, VARIABLES_FILE, SETTINGS_FILE, OUTPUTS_FILE)) {
                 Files.deleteIfExists(new File(stateDirectory, fileName).toPath());
             }
         } catch (IOException e) {
@@ -207,7 +248,8 @@ public class JsonStateRepositoryImpl implements StateRepository {
     }
 
     @Override
-    public void exportState(Path targetFile, List<GroupDefinition> groups, List<Variable> variables, ProjectSettings settings) throws StateRepositoryException {
+    public void exportState(Path targetFile, List<GroupDefinition> groups, List<Variable> variables,
+                            List<SharedOutput> outputs, ProjectSettings settings) throws StateRepositoryException {
         try {
             Map<String, Object> exportData = new java.util.LinkedHashMap<>();
             
@@ -226,6 +268,11 @@ public class JsonStateRepositoryImpl implements StateRepository {
             exportData.put("exportedAt", java.time.Instant.now().toString());
             exportData.put("groups", groupsData);
             exportData.put("variables", variablesData);
+            List<Map<String, Object>> outputsData = new ArrayList<>();
+            for (SharedOutput output : outputs) {
+                outputsData.add(output.toPayload());
+            }
+            exportData.put("outputs", outputsData);
             exportData.put("settings", (settings != null ? settings : ProjectSettings.defaults()).toPayload());
 
             // NIO streams report a missing permission as AccessDeniedException (java.io only gives

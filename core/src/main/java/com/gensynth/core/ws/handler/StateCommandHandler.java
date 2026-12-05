@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.model.GroupDefinition;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.persistence.ProjectFileFormat;
 import com.gensynth.core.util.UniqueNames;
@@ -34,6 +35,7 @@ import static com.gensynth.core.ws.BridgeProtocol.SOURCE_SYSTEM;
 public class StateCommandHandler implements CommandHandler {
     private static final String GROUPS = "groups";
     private static final String SETTINGS = "settings";
+    private static final String OUTPUTS = "outputs";
     private static final String FILE_PATH = "filePath";
 
     private static final Logger logger = LoggerFactory.getLogger(StateCommandHandler.class);
@@ -171,6 +173,7 @@ public class StateCommandHandler implements CommandHandler {
             }
             server.logToBackend("info", SOURCE_SYSTEM, "State imported from UI (" + importedGroups + " groups)", commandId);
             server.broadcastGroupsUpdate();
+            server.broadcastOutputsUpdate();
             server.broadcastSystemStatus();
             server.sendVariablesUpdate();
             server.settingsCommandHandler.broadcastSettingsUpdate();
@@ -201,6 +204,7 @@ public class StateCommandHandler implements CommandHandler {
 
         List<GroupDefinition> newGroups = readGroups(payload.path(GROUPS), objectMapper);
         List<Variable> newVariables = readVariables(payload.path("variables"), objectMapper);
+        List<SharedOutput> newOutputs = readOutputs(payload.path(OUTPUTS), objectMapper);
 
         ProjectSettings settings = ProjectSettings.fromPayload(
             payload.has(SETTINGS) ? objectMapper.convertValue(payload.get(SETTINGS), Map.class) : null
@@ -221,6 +225,10 @@ public class StateCommandHandler implements CommandHandler {
             }
             for (Variable variable : newVariables) {
                 ctx.getVariablesById().put(variable.getId(), variable);
+            }
+            ctx.getOutputsById().clear();
+            for (SharedOutput output : newOutputs) {
+                ctx.getOutputsById().put(output.getId(), output);
             }
             logDuplicateNames(ctx.getGroupsById().values());
 
@@ -244,6 +252,27 @@ public class StateCommandHandler implements CommandHandler {
             }
         }
         return groups;
+    }
+
+    /**
+     * @return the shared outputs of an imported project ({@code outputs} array; none when it is
+     *         missing, as in projects saved before shared outputs existed). An output that cannot be
+     *         read is skipped with a warning: its flows then report that it does not exist.
+     */
+    private static List<SharedOutput> readOutputs(JsonNode outputsNode, ObjectMapper objectMapper) {
+        List<SharedOutput> outputs = new ArrayList<>();
+        if (outputsNode.isArray()) {
+            for (JsonNode outputNode : outputsNode) {
+                try {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> outputMap = objectMapper.convertValue(outputNode, Map.class);
+                    outputs.add(SharedOutput.fromPayload(outputMap));
+                } catch (IllegalArgumentException e) {
+                    logger.warn("Skipping a shared output that cannot be read: {}", e.getMessage());
+                }
+            }
+        }
+        return outputs;
     }
 
     /** @return the variables of an imported project ({@code variables} array; none when it is not an array) */
@@ -285,6 +314,7 @@ public class StateCommandHandler implements CommandHandler {
                 java.nio.file.Paths.get(filePath),
                 groupDefinitions,
                 new ArrayList<>(ctx.getVariablesById().values()),
+                new ArrayList<>(ctx.getOutputsById().values()),
                 ctx.getProjectSettings()
             );
 
@@ -378,6 +408,7 @@ public class StateCommandHandler implements CommandHandler {
             ctx.getStateRepository().saveGroups(groupDefinitions);
             ctx.getStateRepository().saveVariables(new ArrayList<>(ctx.getVariablesById().values()));
             ctx.getStateRepository().saveSettings(ctx.getProjectSettings());
+            ctx.getStateRepository().saveOutputs(new ArrayList<>(ctx.getOutputsById().values()));
         } catch (Exception e) {
             ctx.getTotalErrors().incrementAndGet();
         }
@@ -404,6 +435,10 @@ public class StateCommandHandler implements CommandHandler {
             try {
                 List<GroupDefinition> persistedGroups = ctx.getStateRepository().loadGroups();
                 List<Variable> persistedVariables = ctx.getStateRepository().loadVariables();
+                ctx.getOutputsById().clear();
+                for (SharedOutput output : ctx.getStateRepository().loadOutputs()) {
+                    ctx.getOutputsById().put(output.getId(), output);
+                }
                 ctx.applyProjectSettings(ctx.getStateRepository().loadSettings());
 
                 if (persistedGroups.isEmpty() && createDefaultIfEmpty) {
@@ -481,6 +516,7 @@ public class StateCommandHandler implements CommandHandler {
             }
         }
         payload.put("variables", variablesPayload);
+        payload.put(OUTPUTS, server.toOutputsPayload());
         payload.put(SETTINGS, ctx.getProjectSettings().toPayload());
         payload.put("outputFolder", ctx.outputFolderPayload());
         payload.put("metrics", server.systemCommandHandler.buildMetricsPayload(null));

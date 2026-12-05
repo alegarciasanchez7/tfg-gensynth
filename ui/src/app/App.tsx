@@ -22,15 +22,19 @@ import { UpdateProgressDialog } from './components/dialogs/UpdateProgressDialog'
 import { useUpdateCheck } from './context/hooks/useUpdateCheck';
 import { openExternalUrl } from './core/jcef';
 import { bridge, CoreCommands } from './core/bridge';
-import type { Group, Variable } from './types';
+import type { Group, SharedOutput, Variable } from './types';
 import type { DiscardItemType } from './context/actions/discardActions';
 
-/** Name of the variable, group or flow whose changes the discard shortcut discards. */
+/** Name of the variable, group, flow or shared output whose changes the discard shortcut discards. */
 function findDiscardTargetName(
   target: { type: DiscardItemType; id: string },
   variables: readonly Variable[],
   groups: readonly Group[],
+  outputs: readonly SharedOutput[],
 ): string | undefined {
+  if (target.type === 'output') {
+    return outputs.find((output) => output.id === target.id)?.name;
+  }
   if (target.type === 'variable') {
     return variables.find((variable) => variable.id === target.id)?.name;
   }
@@ -210,7 +214,7 @@ export default function App() {
       toast.info(selection.type === 'none' ? 'No unsaved changes to discard' : `No unsaved changes in the selected ${selection.type}`);
       return;
     }
-    const name = findDiscardTargetName(target, variables, groups);
+    const name = findDiscardTargetName(target, variables, groups, state.outputs);
     void actions.discardItemChanges(target.type, target.id);
     toast.info(`Changes discarded for ${target.type} "${name ?? target.id}"`);
   };
@@ -307,6 +311,7 @@ export default function App() {
           onDeleteFlow={actions.deleteFlow}
           onReorderGroups={actions.reorderGroups}
           groupsRunSequentially={state.settings.groupsMode === 'sequential'}
+          outputs={state.outputs}
         />
 
         {/* Center: Dynamic Workspace */}

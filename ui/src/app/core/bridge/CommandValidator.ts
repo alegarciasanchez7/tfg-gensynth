@@ -79,9 +79,32 @@ function isIdList(value: unknown): boolean {
   return Array.isArray(value) && value.every(id => typeof id === 'string');
 }
 
-/** The tick timing fields shared by CREATE_FLOW and UPDATE_FLOW_CONFIG. */
+/** Shared output of a flow (optional): an id, or null for its own connector. */
+function validateOutputId(read: FieldReader): Error | null {
+  const outputId = read('outputId');
+  return outputId === undefined || outputId === null || typeof outputId === 'string'
+    ? null
+    : new Error('outputId must be an output id or null');
+}
+
+/** The tick timing and output fields shared by CREATE_FLOW and UPDATE_FLOW_CONFIG. */
 function validateFlowTiming(read: FieldReader): Error | null {
-  return validateEveryTicks(read) ?? validateEventLoss(read);
+  return validateEveryTicks(read) ?? validateEventLoss(read) ?? validateOutputId(read);
+}
+
+/** connectorConfig (optional): an object. */
+function validateConnectorConfig(read: FieldReader): Error | null {
+  const config = read('connectorConfig');
+  return config === undefined || isPlainObject(config) ? null : new Error('connectorConfig must be an object');
+}
+
+/** The target of the live monitor: outputId or flowId. */
+function validateMonitorTarget(read: FieldReader, type: UICommandType): Error | null {
+  const outputId = read('outputId');
+  const flowId = read('flowId');
+  return (typeof outputId === 'string' && outputId.trim()) || (typeof flowId === 'string' && flowId.trim())
+    ? null
+    : new Error(`El comando ${type} requiere outputId o flowId`);
 }
 
 const noPayload: PayloadValidator = () => null;
@@ -183,6 +206,19 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
     typeof read('confirmed') === 'boolean' ? null : new Error('El comando CLOSE_WINDOW requiere confirmed (booleano)'),
   INSTALL_UPDATE: (read) =>
     requireStringField(read, 'version', 'El comando INSTALL_UPDATE requiere version'),
+  CREATE_OUTPUT: (read) =>
+    validateConnectorConfig(read)
+    ?? requireStringField(read, 'name', 'El comando CREATE_OUTPUT requiere name')
+    ?? requireStringField(read, 'technology', 'El comando CREATE_OUTPUT requiere technology'),
+  UPDATE_OUTPUT: (read) =>
+    validateConnectorConfig(read)
+    ?? requireStringField(read, 'outputId', 'El comando UPDATE_OUTPUT requiere outputId'),
+  DELETE_OUTPUT: (read) =>
+    requireStringField(read, 'outputId', 'El comando DELETE_OUTPUT requiere outputId'),
+  SUBSCRIBE_OUTPUT_MONITOR: validateMonitorTarget,
+  // Without a target it stops every subscription of the connection
+  UNSUBSCRIBE_OUTPUT_MONITOR: noPayload,
+  OPEN_OUTPUT_FILE: validateMonitorTarget,
 };
 
 export function validateCommand<T extends UICommandType>(

@@ -164,16 +164,17 @@ public class GroupsOrderAndModeCommandsTest {
     public void sequentialGroupsWriteEveryTickGroupByGroupEndToEnd() throws Exception {
         java.nio.file.Path outputDir = java.nio.file.Files.createTempDirectory("gensynth-groups-mode-");
         String output = outputDir.toString().replace("\\", "\\\\");
+        // Both flows send to one shared output, so their lines end in one file
         String flow = "{\"id\": \"%s\", \"name\": \"%s\", \"technology\": \"file\", \"template\": \"%s\", "
-            + "\"format\": \"plain\", \"connectorConfig\": {\"outputDir\": \"" + output + "\", "
-            + "\"fileName\": \"all\", \"shareFile\": true}}";
+            + "\"format\": \"plain\", \"outputId\": \"o\"}";
         server.stateCommandHandler.importProject(MAPPER.readTree("""
                 {"groups": [
                   {"id": "a", "name": "First", "outputMode": "parallel", "flows": [%s]},
                   {"id": "b", "name": "Second", "outputMode": "parallel", "flows": [%s]}],
+                 "outputs": [{"id": "o", "name": "all", "technology": "file", "connectorConfig": {"outputDir": "%s"}}],
                  "variables": [],
                  "settings": {"tick": {"mode": "FIXED_RATE", "value": 5, "unit": "MILLISECONDS"}, "groupsMode": "sequential"}}
-                """.formatted(flow.formatted("fa", "A", "first"), flow.formatted("fb", "B", "second"))), false);
+                """.formatted(flow.formatted("fa", "A", "first"), flow.formatted("fb", "B", "second"), output)), false);
         assertEquals(OutputMode.SEQUENTIAL, server.groupsMode);
 
         send("START_SYSTEM", "start", "{}");

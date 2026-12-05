@@ -15,6 +15,9 @@ import com.gensynth.core.connectors.plugin.PluginInstallerImpl;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.plugin.api.ConnectorSession;
 import com.gensynth.core.model.OutputMode;
+import com.gensynth.core.model.SharedOutput;
+import com.gensynth.core.connectors.runtime.SharedSessionRegistry;
+import com.gensynth.core.ws.runtime.OutputMonitor;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.model.StartProblem;
 import com.gensynth.core.model.TickSettings;
@@ -75,6 +78,12 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         "DELETE_GROUP",
         "UPDATE_GROUP_CONFIG",
         "REORDER_GROUPS",
+        "CREATE_OUTPUT",
+        "UPDATE_OUTPUT",
+        "DELETE_OUTPUT",
+        "SUBSCRIBE_OUTPUT_MONITOR",
+        "UNSUBSCRIBE_OUTPUT_MONITOR",
+        "OPEN_OUTPUT_FILE",
         "CREATE_FLOW",
         "DELETE_FLOW",
         "UPDATE_FLOW_CONFIG",
@@ -135,8 +144,14 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     final DevicePreferences devicePreferences;
 
     final Map<String, GroupRuntime> groupsById = new LinkedHashMap<>();
+    /** Shared outputs of the project, in their order. Guarded by the state lock. */
+    final Map<String, SharedOutput> outputsById = new LinkedHashMap<>();
     final Map<String, Variable> variablesById = new ConcurrentHashMap<>();
     final Map<String, ConnectorSession> connectorByFlowId = new ConcurrentHashMap<>();
+    /** One connector session per shared output while flows that use it run. */
+    final SharedSessionRegistry sharedSessions = new SharedSessionRegistry();
+    /** Last messages of every flow, for the live monitor of the outputs. */
+    final OutputMonitor outputMonitor = new OutputMonitor();
     final Set<WebSocket> metricSubscribers = ConcurrentHashMap.newKeySet();
 
     final ScheduledExecutorService scheduler;
@@ -179,6 +194,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     final BridgeContext bridgeContext = new BridgeContext(this);
     public final FlowCommandHandler flowCommandHandler = new FlowCommandHandler(bridgeContext);
     public final GroupCommandHandler groupCommandHandler = new GroupCommandHandler(bridgeContext, flowCommandHandler);
+    public final OutputCommandHandler outputCommandHandler = new OutputCommandHandler(bridgeContext);
+    public final MonitorCommandHandler monitorCommandHandler = new MonitorCommandHandler(bridgeContext);
     public final VariableCommandHandler variableCommandHandler = new VariableCommandHandler(bridgeContext);
     public final PluginCommandHandler pluginCommandHandler = new PluginCommandHandler(bridgeContext);
     public final StateCommandHandler stateCommandHandler = new StateCommandHandler(bridgeContext);
@@ -421,6 +438,16 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
         metricSubscribers.remove(conn);
+        monitorCommandHandler.forget(conn);
+    }
+
+    /** Sends the live monitor's new messages; never lets an error stop the scheduler. */
+    private void flushOutputMonitor() {
+        try {
+            monitorCommandHandler.flush();
+        } catch (RuntimeException e) {
+            logger.warn("Live monitor update failed: {}", e.getMessage());
+        }
     }
 
     @Override
@@ -451,6 +478,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     public void startBackgroundTasks() {
         scheduler.scheduleAtFixedRate(systemCommandHandler::emitMetricsTick, 1, 1, TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(systemCommandHandler::emitGroupsHeartbeat, 1, 2, TimeUnit.SECONDS);
+        // Live monitor: new messages to its subscribers in batches, a few times per second
+        scheduler.scheduleAtFixedRate(this::flushOutputMonitor, 250, 250, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -676,6 +705,12 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "DELETE_GROUP" -> groupCommandHandler.handleDeleteGroup(conn, payload, commandId);
             case "UPDATE_GROUP_CONFIG" -> groupCommandHandler.handleUpdateGroupConfig(conn, payload, commandId);
             case "REORDER_GROUPS" -> groupCommandHandler.handleReorderGroups(conn, payload, commandId);
+            case "CREATE_OUTPUT" -> outputCommandHandler.handleCreateOutput(conn, payload, commandId);
+            case "UPDATE_OUTPUT" -> outputCommandHandler.handleUpdateOutput(conn, payload, commandId);
+            case "DELETE_OUTPUT" -> outputCommandHandler.handleDeleteOutput(conn, payload, commandId);
+            case "SUBSCRIBE_OUTPUT_MONITOR" -> monitorCommandHandler.handleSubscribe(conn, payload, commandId);
+            case "UNSUBSCRIBE_OUTPUT_MONITOR" -> monitorCommandHandler.handleUnsubscribe(conn, payload, commandId);
+            case "OPEN_OUTPUT_FILE" -> monitorCommandHandler.handleOpenFile(conn, payload, commandId);
             case "CREATE_FLOW" -> flowCommandHandler.handleCreateFlow(conn, payload, commandId);
             case "DELETE_FLOW" -> flowCommandHandler.handleDeleteFlow(conn, payload, commandId);
             case "UPDATE_FLOW_CONFIG" -> flowCommandHandler.handleUpdateFlowConfig(conn, payload, commandId);
@@ -843,6 +878,26 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             }
             return groupsPayload;
         }
+    }
+
+    /**
+     * @return every shared output of the project, as sent to the UI
+     */
+    public List<Map<String, Object>> toOutputsPayload() {
+        synchronized (stateLock) {
+            List<Map<String, Object>> outputsPayload = new ArrayList<>();
+            for (SharedOutput output : outputsById.values()) {
+                outputsPayload.add(output.toPayload());
+            }
+            return outputsPayload;
+        }
+    }
+
+    /**
+     * Broadcasts every shared output of the project (OUTPUTS_UPDATE).
+     */
+    public void broadcastOutputsUpdate() {
+        broadcastMessage("OUTPUTS_UPDATE", toOutputsPayload());
     }
 
     public void broadcastSystemStatus() {

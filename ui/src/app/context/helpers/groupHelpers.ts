@@ -31,6 +31,7 @@ export function mapFlowFromCore(flow: FlowState, previousFlow?: Flow): Flow {
     template: flow.template || '{}',
     format: flow.format || 'json',
     connectorConfig: flow.connectorConfig || {},
+    outputId: flow.outputId ?? null,
     enabled: flow.enabled ?? true,
   };
 }

@@ -30,9 +30,9 @@ public class ConnectorCatalogServiceTest {
         assertFalse(file.isExternal());
         List<Map<String, Object>> fields = file.getFields();
         // The file format follows the message format of the flow: the Core sets it, nobody edits it
-        assertEquals(List.of("outputDir", "fileName", "shareFile"), fields.stream().map(f -> f.get("key")).toList());
+        assertEquals(List.of("outputDir", "fileName"), fields.stream().map(f -> f.get("key")).toList());
         assertFalse(((String) fields.get(1).get("tooltip")).isBlank());
-        assertEquals(List.of("format", "outputDir", "fileName", "shareFile"),
+        assertEquals(List.of("format", "sharedOutput", "outputDir", "fileName"),
             file.fieldDefinitions().stream().map(f -> f.getKey()).toList());
     }
 

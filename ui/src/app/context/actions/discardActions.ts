@@ -2,13 +2,13 @@ import type React from 'react';
 import { toast } from 'sonner';
 import bridge, { CoreCommands } from '../../core/bridge';
 import type { UICommandPayloadMap } from '../../core/types';
-import type { Flow, Group, ProjectSettings, Variable } from '../../types';
+import type { Flow, Group, ProjectSettings, SharedOutput, Variable } from '../../types';
 import type { AppAction, SavedStateSnapshot } from '../reducer';
-import { getFlowComparable, getGroupComparable, getVariableComparable } from '../helpers/dirtyStateHelper';
+import { getFlowComparable, getGroupComparable, getOutputComparable, getVariableComparable } from '../helpers/dirtyStateHelper';
 import { tickSettingsEqual } from '../../core/tickSettings';
 import { legacyFlowFields, legacyGroupFields } from '../../core/legacyFields';
 
-export type DiscardItemType = 'group' | 'flow' | 'variable';
+export type DiscardItemType = 'group' | 'flow' | 'variable' | 'output';
 
 type DiscardCommandType =
   | 'CREATE_GROUP'
@@ -20,7 +20,10 @@ type DiscardCommandType =
   | 'CREATE_VARIABLE'
   | 'UPDATE_VARIABLE'
   | 'DELETE_VARIABLE'
-  | 'UPDATE_SETTINGS';
+  | 'UPDATE_SETTINGS'
+  | 'CREATE_OUTPUT'
+  | 'UPDATE_OUTPUT'
+  | 'DELETE_OUTPUT';
 
 /** A Core command needed to bring the Core back to the saved state of an item. */
 export type DiscardCommand = {
@@ -52,6 +55,7 @@ function updateFlowCommand(groupId: string, flow: Flow): DiscardCommand {
       template: flow.template,
       format: flow.format,
       connectorConfig: flow.connectorConfig,
+      outputId: flow.outputId ?? null,
       enabled: flow.enabled,
     },
   };
@@ -79,6 +83,7 @@ function restoreFlowCommands(groupId: string, flow: Flow): DiscardCommand[] {
         template: flow.template,
         format: flow.format,
         connectorConfig: flow.connectorConfig,
+        outputId: flow.outputId ?? null,
       },
     },
   ];
@@ -216,6 +221,22 @@ function restoreVariableCommand(savedVariable: Variable): DiscardCommand {
   };
 }
 
+/** Brings a shared output back to its saved copy: recreated with its id when it was deleted. */
+function restoreOutputCommand(saved: SharedOutput, current: SharedOutput | undefined): DiscardCommand | null {
+  if (!current) {
+    return {
+      type: 'CREATE_OUTPUT',
+      payload: { outputId: saved.id, name: saved.name, technology: saved.technology, connectorConfig: saved.connectorConfig },
+    };
+  }
+  return isSame(getOutputComparable(saved), getOutputComparable(current))
+    ? null
+    : {
+        type: 'UPDATE_OUTPUT',
+        payload: { outputId: saved.id, name: saved.name, technology: saved.technology, connectorConfig: saved.connectorConfig },
+      };
+}
+
 /**
  * Computes the Core commands that bring the whole project back to its last saved state:
  * groups (with their flows), variables and project settings, including items created or
@@ -226,8 +247,10 @@ export function buildDiscardAllCommands(
   groups: Group[],
   variables: Variable[],
   settings: ProjectSettings,
+  outputs: SharedOutput[] = [],
 ): DiscardCommand[] {
-  const commands: DiscardCommand[] = [];
+  // Saved outputs before the flows, which may send to them again
+  const commands: DiscardCommand[] = restoreSavedOutputsCommands(savedState.outputs ?? [], outputs);
 
   // Groups first: deleting new ones frees their names before deleted ones are recreated
   for (const group of groups) {
@@ -255,10 +278,29 @@ export function buildDiscardAllCommands(
     }
   }
 
-  if (!tickSettingsEqual(savedState.settings.tick, settings.tick)) {
+  if (!tickSettingsEqual(savedState.settings.tick, settings.tick)
+    || savedState.settings.groupsMode !== settings.groupsMode) {
     commands.push({ type: 'UPDATE_SETTINGS', payload: savedState.settings });
   }
+
+  // New outputs last, once no flow sends to them
+  commands.push(...deleteNewOutputsCommands(savedState.outputs ?? [], outputs));
   return commands;
+}
+
+/** Commands that give the saved outputs back their settings, recreating the deleted ones. */
+function restoreSavedOutputsCommands(savedOutputs: SharedOutput[], outputs: SharedOutput[]): DiscardCommand[] {
+  return savedOutputs
+    .map((saved) => restoreOutputCommand(saved, outputs.find((output) => output.id === saved.id)))
+    .filter((command): command is DiscardCommand => command !== null);
+}
+
+/** Commands that delete the outputs created after the save. */
+function deleteNewOutputsCommands(savedOutputs: SharedOutput[], outputs: SharedOutput[]): DiscardCommand[] {
+  const savedIds = new Set(savedOutputs.map((output) => output.id));
+  return outputs
+    .filter((output) => !savedIds.has(output.id))
+    .map((output) => ({ type: 'DELETE_OUTPUT', payload: { outputId: output.id } }));
 }
 
 /**
@@ -271,8 +313,18 @@ export function buildDiscardCommands(
   variables: Variable[],
   itemType: DiscardItemType,
   itemId: string,
+  outputs: SharedOutput[] = [],
 ): DiscardCommand[] {
   switch (itemType) {
+    case 'output': {
+      const saved = (savedState.outputs ?? []).find((output) => output.id === itemId);
+      if (!saved) {
+        // Created after the last save: discarding deletes it (refused while flows send to it)
+        return [{ type: 'DELETE_OUTPUT', payload: { outputId: itemId } }];
+      }
+      const command = restoreOutputCommand(saved, outputs.find((output) => output.id === itemId));
+      return command ? [command] : [];
+    }
     case 'group': {
       const currentGroup = groups.find((group) => group.id === itemId);
       if (!currentGroup) return [];
@@ -292,6 +344,7 @@ export interface DiscardContext {
   groups: Group[];
   variables: Variable[];
   settings: ProjectSettings;
+  outputs?: SharedOutput[];
 }
 
 /**
@@ -327,7 +380,7 @@ export async function discardAllChanges(ctx: DiscardContext): Promise<void> {
   if (!ctx.savedState) return;
 
   // Compute the commands from the state before reverting it locally
-  const commands = buildDiscardAllCommands(ctx.savedState, ctx.groups, ctx.variables, ctx.settings);
+  const commands = buildDiscardAllCommands(ctx.savedState, ctx.groups, ctx.variables, ctx.settings, ctx.outputs);
   ctx.dispatch({ type: 'DISCARD_ALL_CHANGES' });
 
   if (!ctx.isConnected) return;
@@ -343,7 +396,7 @@ export async function discardItemChanges(ctx: DiscardContext, itemType: DiscardI
   if (!ctx.savedState) return;
 
   // Compute the commands from the state before reverting it locally
-  const commands = buildDiscardCommands(ctx.savedState, ctx.groups, ctx.variables, itemType, itemId);
+  const commands = buildDiscardCommands(ctx.savedState, ctx.groups, ctx.variables, itemType, itemId, ctx.outputs);
   ctx.dispatch({ type: 'DISCARD_ITEM_CHANGES', payload: { type: itemType, id: itemId } });
 
   if (!ctx.isConnected) return;

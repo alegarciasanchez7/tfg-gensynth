@@ -5,11 +5,11 @@
 
 import { createContext } from 'react';
 import type React from 'react';
-import type { Group, OutputMode, TickSettings, Variable, VariableScope, VariableType } from '../types';
+import type { Group, OutputMode, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
 import type { PickedProjectFile } from '../core/fileStorage';
 import type { UpdateCheckPayload } from '../core/types';
 import type { AppAction, AppState } from './reducer';
-import type { CreateFlowHandler, FlowConfigUpdate, GroupConfigUpdate } from './crudTypes';
+import type { CreateFlowHandler, CreateOutputOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
 
 // ─────────────────────────────────────────────────────────────
 // Context Value Interface
@@ -27,7 +27,7 @@ export interface AppContextValue {
     loadProjectState: (file?: PickedProjectFile | null, filePath?: string) => Promise<boolean>;
     saveProjectState: (isAutoSave?: boolean) => Promise<boolean>;
     saveProjectStateAs: () => Promise<boolean>;
-    discardItemChanges: (type: 'group' | 'flow' | 'variable', id: string) => Promise<void>;
+    discardItemChanges: (type: 'group' | 'flow' | 'variable' | 'output', id: string) => Promise<void>;
     discardAllChanges: () => Promise<void>;
     setAutoSave: (enabled: boolean) => void;
     setAutoSaveInterval: (seconds: number) => void;
@@ -57,6 +57,7 @@ export interface AppContextValue {
     selectGroup: (groupId: string) => void;
     selectFlow: (groupId: string, flowId: string) => void;
     selectVariable: (variableId: string) => void;
+    selectOutput: (outputId: string) => void;
     clearVariableSelection: () => void;
     clearSelection: () => void;
     
@@ -98,6 +99,12 @@ export interface AppContextValue {
     deleteVariable: (variableId: string) => Promise<void>;
     updateVariable: (variableId: string, updates: Partial<Omit<Variable, 'id'>>) => Promise<void>;
     getVariables: () => Variable[];
+
+    // Shared outputs: CRUD
+    createOutput: (options: CreateOutputOptions) => Promise<SharedOutput>;
+    updateOutput: (outputId: string, changes: OutputConfigUpdate) => Promise<void>;
+    /** Refused by the Core (error code OUTPUT_IN_USE) while flows send to the output. */
+    deleteOutput: (outputId: string) => Promise<void>;
     
     // Templates
     setFormatTemplate: (flowId: string, template: string) => void;

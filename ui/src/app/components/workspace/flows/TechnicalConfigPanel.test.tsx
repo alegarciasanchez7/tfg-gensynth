@@ -4,6 +4,14 @@ import type { Flow } from '../../../types';
 import type { ConnectorPluginDescriptor } from '../../../core/types';
 import { TechnicalConfigPanel } from './TechnicalConfigPanel';
 
+const { mockUseApp } = vi.hoisted(() => ({
+  mockUseApp: vi.fn(() => ({
+    state: { outputs: [], groups: [], latestConnectors: [], connectorCatalog: [], formatTemplates: {} },
+    actions: { selectOutput: vi.fn(), createOutput: vi.fn() },
+  })),
+}));
+vi.mock('../../../context', () => ({ useApp: () => mockUseApp() }));
+
 const flow: Flow = {
   id: 'f1',
   name: 'Sensor',

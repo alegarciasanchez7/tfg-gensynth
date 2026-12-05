@@ -12,10 +12,11 @@ import {
 } from '../../../ui/dialog';
 import { Input } from '../../../ui/input';
 import { Textarea } from '../../../ui/textarea';
-import type { Group, Selection, Variable } from '../../../../types';
+import type { Group, Selection, SharedOutput, Variable } from '../../../../types';
 import type { ConnectorPluginDescriptor } from '../../../../core/types';
 import { GroupItem } from './GroupItem';
 import { CreateFlowDialog } from './CreateFlowDialog';
+import { OutputsSection } from './OutputsSection';
 import { commandErrorMessage } from '../../../../core/errorMessage';
 import type { CreateFlowHandler, FlowConfigUpdate, GroupConfigUpdate } from '../../../../context/crudTypes';
 
@@ -40,6 +41,8 @@ interface LeftPanelProps {
   onReorderGroups?: (groupIds: string[]) => Promise<void>;
   /** Whether the groups send one after another (Settings → Simulation → Groups run). */
   groupsRunSequentially?: boolean;
+  /** Shared outputs a new flow may send to. */
+  outputs?: SharedOutput[];
 }
 
 export function LeftPanel({
@@ -61,6 +64,7 @@ export function LeftPanel({
   onDeleteFlow,
   onReorderGroups,
   groupsRunSequentially = false,
+  outputs = [],
 }: Readonly<LeftPanelProps>) {
   const [width, setWidth] = useState(260);
   const [collapsed, setCollapsed] = useState(false);
@@ -300,6 +304,7 @@ export function LeftPanel({
         latestConnectors={latestConnectors}
         onCreateFlow={onCreateFlow}
         onSelectFlow={onSelectFlow}
+        outputs={outputs}
       />
 
 
@@ -341,6 +346,8 @@ export function LeftPanel({
           />
         ))}
       </div>
+
+      <OutputsSection />
 
       {/* Footer stats */}
       <div className="px-3 py-2 border-t border-[var(--c-br2)] flex items-center gap-3 shrink-0">

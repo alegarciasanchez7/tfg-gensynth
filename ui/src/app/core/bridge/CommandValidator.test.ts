@@ -206,3 +206,26 @@ describe('validateCommand per command type', () => {
     expect(validate('UPDATE_FLOW_CONFIG', { groupId: 'g1', flowId: 'f1', everyTicks: 3 })).toBeNull();
   });
 });
+
+describe('validateCommand shared outputs and live monitor', () => {
+  it('accepts a flow output id or null, and rejects anything else', () => {
+    expect(validateCommand('CREATE_FLOW', create({ outputId: 'o1' }))).toBeNull();
+    expect(validateCommand('UPDATE_FLOW_CONFIG', update({ outputId: null }))).toBeNull();
+    expect(validateCommand('UPDATE_FLOW_CONFIG', update({ outputId: 3 as unknown as string }))).not.toBeNull();
+  });
+
+  it('needs a name and a connector to create an output, and an id to change or delete one', () => {
+    expect(validateCommand('CREATE_OUTPUT', { name: 'readings', technology: 'file', connectorConfig: {} })).toBeNull();
+    expect(validateCommand('CREATE_OUTPUT', { name: ' ', technology: 'file' })).not.toBeNull();
+    expect(validateCommand('CREATE_OUTPUT', { name: 'x', technology: 'file', connectorConfig: [] as unknown as Record<string, unknown> })).not.toBeNull();
+    expect(validateCommand('UPDATE_OUTPUT', { outputId: 'o1', name: 'y' })).toBeNull();
+    expect(validateCommand('DELETE_OUTPUT', { outputId: '' })).not.toBeNull();
+  });
+
+  it('watches an output or a flow, and stops every subscription without a target', () => {
+    expect(validateCommand('SUBSCRIBE_OUTPUT_MONITOR', { outputId: 'o1' })).toBeNull();
+    expect(validateCommand('OPEN_OUTPUT_FILE', { flowId: 'f1' })).toBeNull();
+    expect(validateCommand('SUBSCRIBE_OUTPUT_MONITOR', {} as { outputId: string })).not.toBeNull();
+    expect(validateCommand('UNSUBSCRIBE_OUTPUT_MONITOR', {})).toBeNull();
+  });
+});

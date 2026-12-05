@@ -3,7 +3,7 @@
  * that call them (instead of long positional parameter lists).
  */
 
-import type { Flow, Group, VariableScope, VariableType } from '../types';
+import type { Flow, Group, SharedOutput, VariableScope, VariableType } from '../types';
 
 /** Fields of a group that an update may change. */
 export type GroupConfigUpdate = Partial<Omit<Group, 'id' | 'flows'>>;
@@ -32,7 +32,15 @@ export interface CreateFlowOptions {
   everyTicks?: number;
   /** Rename a name already used in the group instead of failing (Repeater). */
   autoRename?: boolean;
+  /** Shared output the flow sends to instead of its own connector. */
+  outputId?: string | null;
 }
+
+/** What a new shared output is created with. */
+export type CreateOutputOptions = Omit<SharedOutput, 'id'>;
+
+/** Fields of a shared output that an update may change. */
+export type OutputConfigUpdate = Partial<Omit<SharedOutput, 'id'>>;
 
 /** Creates a flow in a group and resolves with the created flow (with its final name and id). */
 export type CreateFlowHandler = (groupId: string, options: CreateFlowOptions) => Promise<Flow>;

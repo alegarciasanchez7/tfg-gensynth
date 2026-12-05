@@ -3,6 +3,7 @@ package com.gensynth.core.connectors.file;
 import com.gensynth.plugin.api.ConnectorConfig;
 import com.gensynth.plugin.api.ConnectorContext;
 import com.gensynth.core.connectors.runtime.CoreSetFields;
+import com.gensynth.core.connectors.runtime.FileTarget;
 import com.gensynth.plugin.api.ConnectorField;
 import com.gensynth.plugin.api.ConnectorInfo;
 import com.gensynth.plugin.api.ConnectorPlugin;
@@ -35,20 +36,17 @@ import java.util.Set;
  * adding to the one of an earlier run (a second file created in the same second gets {@code _2},
  * {@code _3}...). By default the output directory is the folder of the current simulation session
  * and the file name is the flow name.
- * The {@code format} setting (json, xml, csv or txt) is not a field: the Core sets it from the
- * flow's message format when it opens the session.
  *
- * A file, named by its path without the date, can only be open in one session at a time, unless
- * every flow that writes it turns on
- * {@value #SHARE_FILE}: names that sanitize to the same file ("Sensor 1" and "Sensor_1"), two
- * flows with the same File name or two groups mapped to the same folder would otherwise
- * interleave their messages in one file by mistake, so the second flow fails to start.
+ * Two settings are not fields: the Core sets them when it opens the session. {@code format}
+ * (json, xml, csv or txt) follows the flow's message format; {@value #SHARED_OUTPUT} is on for a
+ * shared output, whose file goes straight into the output directory, without a group sub-folder,
+ * since the flows that write it may be of any group (the Core keeps one session for all of them).
  *
- * A shared file goes straight into the output directory, without the group sub-folder, so flows
- * of any group can write it. It is opened once: every session appends to it in turn, the first
- * message writes the opening of the JSON array or XML dataset and the last session to close writes
- * its end, so the file stays one valid document. Flows that share a file need the same message
- * format, and in CSV the same number of columns.
+ * A file, named by its path without the date, can only be open in one session at a time: names
+ * that sanitize to the same file ("Sensor 1" and "Sensor_1"), two flows with the same File name or
+ * two groups mapped to the same folder would otherwise interleave their messages in one file by
+ * mistake, so the second flow fails to start. A CSV file keeps the columns of its first line: a
+ * message with another number of columns is not written.
  */
 public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
 
@@ -60,8 +58,8 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     /** Key of the file format setting (json, xml, csv or txt). */
     public static final String FORMAT = "format";
 
-    /** Key of the setting that lets several flows write to the same file. */
-    public static final String SHARE_FILE = "shareFile";
+    /** Key of the setting the Core turns on for a shared output: no group sub-folder. */
+    public static final String SHARED_OUTPUT = "sharedOutput";
 
     private static final List<ConnectorField> FIELDS = List.of(
         // Set by the Core from the flow's message format, so it is not shown (see coreSetFields)
@@ -71,24 +69,20 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
                 ConnectorField.Option.of("xml", "XML dataset"),
                 ConnectorField.Option.of("csv", "CSV (one message per line)"))
             .label("File format"),
+        // Set by the Core for shared outputs, so it is not shown either
+        ConnectorField.bool(SHARED_OUTPUT).label("Shared output"),
         ConnectorField.text("outputDir")
             .label("Output directory")
             .placeholder("Session folder")
             .tooltip("Folder for the file. Leave empty to use the folder of the current simulation session "
-                + "(OUTPUT_FILES_<date>, inside the Output folder of Settings). A sub-folder with the group name "
-                + "is added, unless Share file is on."),
+                + "(OUTPUT_FILES_<date>, inside the Output folder of Settings). A flow's own file goes in a "
+                + "sub-folder with the group name; a shared output's file does not."),
         ConnectorField.text("fileName")
             .label("File name")
             .placeholder("Flow name")
             .tooltip("File name without extension. The date and time the file is created and the extension, "
-                + "which follows the Message Format of the flow, are added: Sensor_2026-11-30_21-05-12.json. "
-                + "Leave empty to use the flow name."),
-        ConnectorField.bool(SHARE_FILE)
-            .label("Share file")
-            .tooltip("Write to one file together with other flows: give them the same File name (and Output "
-                + "directory) and turn this on in all of them. The file goes straight into the output folder, "
-                + "without the group sub-folder, so flows of any group can share it. They need the same "
-                + "Message Format, and in CSV the same columns.")
+                + "which follows the Message Format, are added: Sensor_2026-11-30_21-05-12.json. "
+                + "Leave empty to use the name of the flow (or of the shared output).")
     );
 
     /** Date added to the file names: when the file is created, valid in file names on every system. */
@@ -112,7 +106,7 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
 
     @Override
     public Set<String> coreSetFields() {
-        return Set.of(FORMAT);
+        return Set.of(FORMAT, SHARED_OUTPUT);
     }
 
     @Override
@@ -126,55 +120,38 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     }
 
     /**
-     * Files open by a session, by {@link #fileKey(Path)}, shared by every instance so that no two
-     * flows write to the same file unless both share it. Guarded by itself; a file is removed when
-     * its last session closes.
+     * Files open by a session, by {@link #fileKey(Path)} of the file as the settings name it
+     * (without the date), shared by every instance so that no two sessions write to the same
+     * file. Guarded by itself; a file is removed when its session closes.
      */
-    private static final Map<String, OpenFile> OPEN_FILES = new HashMap<>();
+    private static final Map<String, FileSession> OPEN_FILES = new HashMap<>();
 
     @Override
     public ConnectorSession connect(ConnectorConfig config, ConnectorContext context) throws IOException {
         String format = config.getString(FORMAT, "json");
-        boolean share = config.getBoolean(SHARE_FILE, false);
+        boolean shared = config.getBoolean(SHARED_OUTPUT, false);
         String baseDir = config.getString("outputDir",
             context.outputDirectory() == null || context.outputDirectory().isBlank() ? "OUTPUT_FILES" : context.outputDirectory());
-        Path directory = share ? Paths.get(baseDir) : Paths.get(baseDir).resolve(sanitize(context.groupName(), "group"));
+        Path directory = shared ? Paths.get(baseDir) : Paths.get(baseDir).resolve(sanitize(context.groupName(), "group"));
         String fileName = sanitize(config.getString("fileName", context.flowName()), "flow");
-        // The file as named by the settings, without the date: two flows naming the same one collide
+        // The file as named by the settings, without the date: two sessions naming the same one collide
         Path named = directory.resolve(fileName + extension(format)).toAbsolutePath().normalize();
 
         String key = fileKey(named);
         synchronized (OPEN_FILES) {
-            OpenFile open = OPEN_FILES.get(key);
+            FileSession open = OPEN_FILES.get(key);
             if (open != null) {
-                return join(open, share);
-            }
-            if (share) {
-                checkSameFormat(named, format);
+                throw new IOException(fileInUseMessage(open.file));
             }
             // Registered only once open, so a failed open never keeps the file taken
             Files.createDirectories(directory);
             Path file = datedFile(directory.toAbsolutePath().normalize(), fileName, extension(format));
-            LOGGER.info("File connector writing to {}{}", file, share ? " (shared)" : "");
+            LOGGER.info("File connector writing to {}", file);
             OutputStream stream = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            open = new OpenFile(stream, format, share, key, named, file);
-            OPEN_FILES.put(key, open);
-            open.sessions++;
-            return new FileSession(open);
+            FileSession session = new FileSession(stream, format, key, file);
+            OPEN_FILES.put(key, session);
+            return session;
         }
-    }
-
-    /** A new session of a file that is already open, when both share it. */
-    private static FileSession join(OpenFile open, boolean share) throws IOException {
-        if (!share && !open.shared) {
-            throw new IOException(fileInUseMessage(open.file));
-        }
-        if (!share || !open.shared) {
-            throw new IOException(shareFileOffMessage(open.file));
-        }
-        open.sessions++;
-        LOGGER.info("File connector sharing {} ({} flows)", open.file, open.sessions);
-        return new FileSession(open);
     }
 
     /**
@@ -192,19 +169,6 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     }
 
     /**
-     * A shared file is meant to hold the messages of every flow that names it, so the same name
-     * open in another format (another extension) is a mistake: the messages would end up in two files.
-     */
-    private static void checkSameFormat(Path named, String format) throws IOException {
-        String stem = stemKey(named);
-        for (OpenFile other : OPEN_FILES.values()) {
-            if (other.shared && !other.format.equals(format) && stemKey(other.named).equals(stem)) {
-                throw new IOException(formatMismatchMessage(other.file, other.format));
-            }
-        }
-    }
-
-    /**
      * Error raised when a flow targets a file that another running flow already writes.
      *
      * @param file the absolute path of the file
@@ -215,43 +179,16 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     }
 
     /**
-     * Error raised when two flows target the same file but only one of them shares it.
+     * Error raised when a CSV message does not have the columns of the file.
      *
-     * @param file the absolute path of the file
-     * @return the user-facing message
-     */
-    public static String shareFileOffMessage(Path file) {
-        return "File \"" + file + "\" is already used by another flow; to write both to it, turn on Share file "
-            + "in every flow that writes it";
-    }
-
-    /**
-     * Error raised when a flow shares a file name that other flows share in another message format.
-     *
-     * @param file   the shared file already open
-     * @param format its format (json, xml, csv or txt)
-     * @return the user-facing message
-     */
-    public static String formatMismatchMessage(Path file, String format) {
-        return "File \"" + file + "\" is shared by flows whose Message Format is " + formatName(format)
-            + "; flows that share a file need the same Message Format";
-    }
-
-    /**
-     * Error raised when a CSV message does not have the columns of the shared file.
-     *
-     * @param file     the shared file
+     * @param file     the file
      * @param columns  the columns of the message
      * @param expected the columns of the first line of the file
      * @return the user-facing message
      */
     public static String csvColumnsMessage(Path file, int columns, int expected) {
-        return "Message not written: it has " + columns + " CSV columns, but the shared file \"" + file + "\" has "
-            + expected + "; flows that share a CSV file need the same columns";
-    }
-
-    private static String formatName(String format) {
-        return "txt".equals(format) ? "PLAIN" : format.toUpperCase(Locale.ROOT);
+        return "Message not written: it has " + columns + " CSV columns, but the file \"" + file + "\" has "
+            + expected + "; every line of a CSV file needs the same columns";
     }
 
     /**
@@ -260,13 +197,6 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
      */
     private static String fileKey(Path file) {
         return file.toString().toLowerCase(Locale.ROOT);
-    }
-
-    /** {@link #fileKey(Path)} without the extension. */
-    private static String stemKey(Path file) {
-        String key = fileKey(file);
-        int dot = key.lastIndexOf('.');
-        return dot > 0 ? key.substring(0, dot) : key;
     }
 
     private static String extension(String format) {
@@ -307,34 +237,33 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     }
 
     /**
-     * One open file and the sessions that write it. Guarded by itself, except {@link #sessions},
-     * which is guarded by {@link #OPEN_FILES}.
+     * Appends messages to an open file, keeping it a valid JSON array or XML document. Sends are
+     * synchronized, so a session the Core shares between flows writes whole messages.
      */
-    private static final class OpenFile {
+    static final class FileSession implements ConnectorSession, FileTarget {
         private final OutputStream stream;
         private final String format;
-        private final boolean shared;
         private final String key;
-        /** The file as the settings name it, without the date. */
-        private final Path named;
-        /** The file written, with the date. */
         private final Path file;
-        private int sessions;
         private boolean first = true;
-        /** Columns of the first CSV message of a shared file (0 until it is written). */
+        private boolean closed;
+        private long written;
+        /** Columns of the first CSV message (0 until it is written). */
         private int csvColumns;
 
-        OpenFile(OutputStream stream, String format, boolean shared, String key, Path named, Path file) {
+        FileSession(OutputStream stream, String format, String key, Path file) {
             this.stream = stream;
             this.format = format;
-            this.shared = shared;
             this.key = key;
-            this.named = named;
             this.file = file;
         }
 
-        synchronized void append(byte[] payload) throws IOException {
-            if (shared && "csv".equals(format)) {
+        @Override
+        public synchronized void send(byte[] payload, Map<String, String> headers) throws IOException {
+            if (closed) {
+                throw new IOException("File is closed");
+            }
+            if ("csv".equals(format)) {
                 int columns = csvColumns(payload);
                 if (csvColumns == 0) {
                     csvColumns = columns;
@@ -351,71 +280,56 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
             first = false;
             stream.write(payload);
             stream.flush();
+            written++;
         }
 
-        /** Writes the end of the document and closes the file. */
-        synchronized void finish() throws IOException {
+        @Override
+        public synchronized boolean isHealthy() {
+            return !closed;
+        }
+
+        @Override
+        public Path file() {
+            return file;
+        }
+
+        @Override
+        public synchronized long messagesWritten() {
+            return written;
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (this) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+            }
             try {
-                if (first) {
-                    if ("json".equals(format)) write("[]");
-                    else if ("xml".equals(format)) write("<dataset></dataset>");
-                } else {
-                    if ("json".equals(format)) write("\n]");
-                    else if ("xml".equals(format)) write("\n</dataset>");
-                    else write("\n");
+                synchronized (this) {
+                    if (first) {
+                        if ("json".equals(format)) write("[]");
+                        else if ("xml".equals(format)) write("<dataset></dataset>");
+                    } else {
+                        if ("json".equals(format)) write("\n]");
+                        else if ("xml".equals(format)) write("\n</dataset>");
+                        else write("\n");
+                    }
                 }
             } finally {
-                stream.close();
+                try {
+                    stream.close();
+                } finally {
+                    synchronized (OPEN_FILES) {
+                        OPEN_FILES.remove(key);
+                    }
+                }
             }
         }
 
         private void write(String text) throws IOException {
             stream.write(text.getBytes(StandardCharsets.UTF_8));
-        }
-    }
-
-    /**
-     * The session of one flow: appends its messages to the file, keeping it a valid JSON array or
-     * XML document. The file is closed when its last session closes.
-     */
-    static final class FileSession implements ConnectorSession {
-        private final OpenFile file;
-        private volatile boolean closed;
-
-        FileSession(OpenFile file) {
-            this.file = file;
-        }
-
-        @Override
-        public void send(byte[] payload, Map<String, String> headers) throws IOException {
-            if (closed) {
-                throw new IOException("File is closed");
-            }
-            file.append(payload);
-        }
-
-        @Override
-        public boolean isHealthy() {
-            return !closed;
-        }
-
-        @Override
-        public void close() throws IOException {
-            boolean last;
-            synchronized (OPEN_FILES) {
-                if (closed) {
-                    return;
-                }
-                closed = true;
-                file.sessions--;
-                last = file.sessions == 0;
-                if (last) {
-                    OPEN_FILES.remove(file.key);
-                }
-            }
-            if (last) {
-                file.finish();
-            }
         }
     }
 }

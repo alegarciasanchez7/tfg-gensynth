@@ -41,6 +41,8 @@ public class FlowDefinition {
     private boolean enabled;
     private String connectorId;
     private final Map<String, Object> connectorConfig;
+    /** Shared output the flow sends to instead of its own connector; null = its own connector. */
+    private String outputId;
     private final Instant createdAt;
     private Instant updatedAt;
 
@@ -172,6 +174,21 @@ public class FlowDefinition {
 
     public String getConnectorId() {
         return connectorId;
+    }
+
+    /**
+     * @return id of the shared output the flow sends to, or null when it uses its own connector
+     */
+    public String getOutputId() {
+        return outputId;
+    }
+
+    /**
+     * @param outputId id of a shared output, or null (or blank) to use the flow's own connector
+     */
+    public void setOutputId(String outputId) {
+        this.outputId = outputId == null || outputId.isBlank() ? null : outputId;
+        this.updatedAt = Instant.now();
     }
 
     public Map<String, Object> getConnectorConfig() {
@@ -339,6 +356,7 @@ public class FlowDefinition {
         payload.put("enabled", enabled);
         payload.put("connectorId", connectorId);
         payload.put("connectorConfig", connectorConfig);
+        payload.put("outputId", outputId);
         payload.put("createdAt", createdAt.toString());
         payload.put("updatedAt", updatedAt.toString());
         return payload;
@@ -392,6 +410,9 @@ public class FlowDefinition {
         flow.setOutageEveryTicks(outageEveryObj instanceof Number outageEveryNumber ? outageEveryNumber.intValue() : 0);
         Object outageDurationObj = payload.get("outageDurationTicks");
         flow.setOutageDurationTicks(outageDurationObj instanceof Number outageDurationNumber ? outageDurationNumber.intValue() : 0);
+        // Projects saved before shared outputs existed: every flow uses its own connector
+        Object outputIdObj = payload.get("outputId");
+        flow.setOutputId(outputIdObj instanceof String outputIdText ? outputIdText : null);
         
         return flow;
     }

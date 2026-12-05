@@ -26,7 +26,7 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
   const tabs: { id: Tab; icon: React.ReactNode; label: string }[] = [
     { id: 'logs',    icon: <Terminal size={11} />,  label: 'Logs' },
     { id: 'stats',   icon: <BarChart2 size={11} />, label: 'Statistics' },
-    { id: 'preview', icon: <Eye size={11} />,       label: 'Preview' },
+    { id: 'preview', icon: <Eye size={11} />,       label: 'Live' },
   ];
 
   const onMouseDown = (e: React.MouseEvent) => {

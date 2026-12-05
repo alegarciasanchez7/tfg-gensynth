@@ -23,6 +23,10 @@ const { mockUseApp } = vi.hoisted(() => ({
     },
     state: {
       groups: [],
+      outputs: [],
+      selection: { type: 'none' },
+      latestConnectors: [],
+      dirtyItems: { groupIds: new Set(), flowIds: new Set(), variableIds: new Set(), outputIds: new Set() },
     },
   })),
 }));
@@ -146,6 +150,7 @@ describe('LeftPanel', () => {
         outputDir: './outputs',
         format: 'json',
       },
+      outputId: null, // its own connector
       everyTicks: 1,
       autoRename: false, // only the Repeater renames taken names
     });

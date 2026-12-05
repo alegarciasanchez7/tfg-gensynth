@@ -215,13 +215,19 @@ public class SimulationManager implements ISimulationManager {
         JsonNode project = readProject(file);
         ConnectorCatalogService catalog = connectorCatalog.get();
         Map<String, String> connectors = new HashMap<>();
+        List<String> technologies = new ArrayList<>();
         for (JsonNode group : project.path("groups")) {
             for (JsonNode flow : group.path("flows")) {
                 // Same default as FlowDefinition.fromPayload
-                String technology = flow.path("technology").asText("rabbitmq");
-                catalog.findLatestConnector(technology).ifPresent(descriptor ->
-                    connectors.put(technology, descriptor.getDisplayName() + " " + descriptor.getPluginVersion()));
+                technologies.add(flow.path("technology").asText("rabbitmq"));
             }
+        }
+        for (JsonNode output : project.path("outputs")) {
+            technologies.add(output.path("technology").asText(""));
+        }
+        for (String technology : technologies) {
+            catalog.findLatestConnector(technology).ifPresent(descriptor ->
+                connectors.put(technology, descriptor.getDisplayName() + " " + descriptor.getPluginVersion()));
         }
         return new ProjectReport(file, project, HeadlessSimulation.check(project, catalog), connectors);
     }

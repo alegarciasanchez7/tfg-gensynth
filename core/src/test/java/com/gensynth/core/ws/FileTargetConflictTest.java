@@ -26,8 +26,8 @@ import static org.junit.Assert.assertTrue;
 /**
  * Starting a group whose File Output flows map to the same file: the first flow connects, the
  * second one is marked as failed with a clear message, and STOP/START never leaves a file taken.
- * Locked flows open no connector, so they never take a file an enabled flow needs. Flows that turn
- * on Share file write one file together.
+ * Locked flows open no connector, so they never take a file an enabled flow needs. Flows that send
+ * to one shared output write one file together.
  */
 public class FileTargetConflictTest {
 
@@ -153,11 +153,13 @@ public class FileTargetConflictTest {
     }
 
     @Test
-    public void flowsThatShareAFileWriteItInTheOrderOfASequentialGroup() throws Exception {
+    public void flowsOfASharedOutputWriteOneFileInTheOrderOfASequentialGroup() throws Exception {
         group.outputMode = "sequential";
+        server.outputsById.put("o1", new com.gensynth.core.model.SharedOutput("o1", "readings", "file",
+            Map.of("outputDir", tempDir.toString())));
         for (FlowRuntime flow : group.flows) {
             flow.template = "{\"flow\":\"{{flow.name}}\"}";
-            flow.connectorConfig = Map.of("outputDir", tempDir.toString(), "fileName", "readings", "shareFile", true);
+            flow.outputId = "o1";
         }
         start();
         assertConnected(first);

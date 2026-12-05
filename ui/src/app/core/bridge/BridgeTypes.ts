@@ -17,8 +17,9 @@ import type {
   InitialStatePayload,
   UpdateStatusPayload,
   OpenProjectRequestedPayload,
+  OutputMonitorPayload,
 } from '../types';
-import type { ProjectSettings } from '../../types';
+import type { ProjectSettings, SharedOutput } from '../../types';
 
 export type EventCallback<T = unknown> = (data: T) => void;
 
@@ -70,6 +71,12 @@ export const SUPPORTED_COMMANDS = new Set<UICommandType>([
   'INSTALL_UPDATE',
   'CANCEL_UPDATE',
   'CLOSE_WINDOW',
+  'CREATE_OUTPUT',
+  'UPDATE_OUTPUT',
+  'DELETE_OUTPUT',
+  'SUBSCRIBE_OUTPUT_MONITOR',
+  'UNSUBSCRIBE_OUTPUT_MONITOR',
+  'OPEN_OUTPUT_FILE',
 ]);
 
 /**
@@ -108,5 +115,9 @@ export interface EventMap {
   'open-project-requested': OpenProjectRequestedPayload;
   /** The user closed the desktop window: confirm it (unsaved changes) and answer with CLOSE_WINDOW. */
   'close-requested': Record<string, never>;
+  /** The shared outputs of the project changed (OUTPUTS_UPDATE): the whole list. */
+  'outputs-update': SharedOutput[];
+  /** New messages of a live monitor the UI subscribed to. */
+  'output-monitor': OutputMonitorPayload;
   'NATIVE_FILE_DROPPED': { filename: string; base64: string };
 }

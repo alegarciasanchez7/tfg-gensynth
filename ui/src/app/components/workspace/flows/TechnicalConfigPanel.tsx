@@ -4,6 +4,7 @@ import type { ConnectorPluginDescriptor } from '../../../core/types';
 import { FieldRow } from '../../common/FieldRow';
 import { ConnectorConfigForm } from '../../common/ConnectorConfigForm';
 import { EventLossSection, type EventLossPatch } from './EventLossSection';
+import { SendsToSection } from './SendsToSection';
 
 /** Badge colours of a connector health status (offline and unknown ones are grey). */
 function healthBadgeClass(status: ConnectorHealthSummary['status']): string {
@@ -37,6 +38,8 @@ interface TechnicalConfigPanelProps {
   onConnectorConfigChange: (nextConfig: Record<string, unknown>) => void;
   /** Called with the changed event loss field (applied live by the Core). */
   onEventLossChange: (patch: EventLossPatch) => void;
+  /** Points the flow to a shared output, or back to its own connector with null. */
+  onOutputChange?: (outputId: string | null) => void;
 }
 
 export function TechnicalConfigPanel({
@@ -60,6 +63,7 @@ export function TechnicalConfigPanel({
   onConnectorVersionChange,
   onConnectorConfigChange,
   onEventLossChange,
+  onOutputChange = () => undefined,
 }: Readonly<TechnicalConfigPanelProps>) {
   return (
     <div
@@ -123,7 +127,8 @@ export function TechnicalConfigPanel({
 
         <div className="h-px bg-[var(--c-br2)]" />
 
-        {/* Connector selection */}
+        {/* Where the flow sends: its own connector or a shared output */}
+        <SendsToSection flow={flow} onChange={onOutputChange}>
         <div className="flex flex-col gap-2">
           <span
             className="text-[9px] text-[var(--c-tx5)] tracking-widest uppercase"
@@ -198,6 +203,7 @@ export function TechnicalConfigPanel({
             </div>
           )}
         </div>
+        </SendsToSection>
 
         <div className="h-px bg-[var(--c-br2)]" />
 

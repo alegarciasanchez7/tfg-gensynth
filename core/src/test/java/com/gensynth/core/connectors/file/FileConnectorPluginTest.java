@@ -24,9 +24,9 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Two File Output flows must never write to the same file by mistake: the second one fails to
- * connect with a clear message until the first closes its session. Flows that turn on Share file
- * write one file together, which stays a valid document.
+ * Two File Output sessions must never write to the same file by mistake: the second one fails to
+ * connect with a clear message until the first closes its session. A shared output's session
+ * (one for all its flows, opened by the Core) writes its file without a group sub-folder.
  */
 public class FileConnectorPluginTest {
 
@@ -118,124 +118,72 @@ public class FileConnectorPluginTest {
     }
 
     @Test
-    public void sharedSessionsWriteOneJsonArrayClosedByTheLastOne() throws Exception {
-        ConnectorSession sensor = openShared("Sensor", "Plant A", "readings", "json", outputDir);
-        ConnectorSession pump = openShared("Pump", "Plant B", "readings", "json", outputDir);
-        Path file = outputDir.resolve("readings_" + DATE + ".json");
+    public void aSharedOutputWritesStraightIntoTheOutputFolder() throws Exception {
+        ConnectorSession session = openShared("lecturas", "Plant A", "json");
+        send(session, "{\"a\":1}");
+        close(session);
 
-        send(sensor, "{\"a\":1}");
-        send(pump, "{\"b\":2}");
-        close(sensor);
-        assertTrue("the file stays open for the other flow", pump.isHealthy());
-        send(pump, "{\"b\":3}");
-        assertEquals("[\n{\"a\":1},\n{\"b\":2},\n{\"b\":3}", read(file));
-
-        close(pump);
-
-        assertEquals("[\n{\"a\":1},\n{\"b\":2},\n{\"b\":3}\n]", read(file));
+        assertEquals("[\n{\"a\":1}\n]", read(outputDir.resolve("lecturas_" + DATE + ".json")));
         assertFalse("no group sub-folder", Files.exists(outputDir.resolve("Plant_A")));
     }
 
     @Test
-    public void sharedXmlKeepsOneDataset() throws Exception {
-        ConnectorSession first = openShared("Sensor", "Plant", "readings", "xml", outputDir);
-        ConnectorSession second = openShared("Pump", "Plant", "readings", "xml", outputDir);
+    public void aCsvFileKeepsTheColumnsOfItsFirstLine() throws Exception {
+        ConnectorSession session = openShared("lecturas", "Plant", "csv");
+        Path file = outputDir.resolve("lecturas_" + DATE + ".csv").toAbsolutePath().normalize();
 
-        send(first, "<r>1</r>");
-        send(second, "<r>2</r>");
-        close(second);
-        close(first);
-
-        assertEquals("<dataset>\n<r>1</r>\n<r>2</r>\n</dataset>", read(outputDir.resolve("readings_" + DATE + ".xml")));
-    }
-
-    @Test
-    public void aFileIsOnlySharedWhenEveryFlowSharesIt() throws IOException {
-        // Mapped to the same file: <dir>/Plant/readings.json
-        openShared("Sensor", "Other", "readings", "json", outputDir.resolve("Plant"));
-
-        IOException error = openExpectingFailure("Pump", "Plant", "readings");
-
-        Path file = outputDir.resolve("Plant").resolve("readings_" + DATE + ".json").toAbsolutePath().normalize();
-        assertEquals(FileConnectorPlugin.shareFileOffMessage(file), error.getMessage());
-    }
-
-    @Test
-    public void flowsThatShareAFileNeedTheSameFormat() throws IOException {
-        openShared("Sensor", "Plant", "readings", "json", outputDir);
-
-        IOException error = expectFailure(() -> openShared("Pump", "Plant", "readings", "csv", outputDir));
-
-        Path file = outputDir.resolve("readings_" + DATE + ".json").toAbsolutePath().normalize();
-        assertEquals(FileConnectorPlugin.formatMismatchMessage(file, "json"), error.getMessage());
-        assertTrue(error.getMessage(), error.getMessage().contains("Message Format is JSON"));
-        // A file that is not shared keeps its own name, whatever its format
-        assertNotNull(openShared("Pump", "Plant", "other", "csv", outputDir));
-    }
-
-    @Test
-    public void sharedCsvRejectsMessagesWithOtherColumns() throws Exception {
-        ConnectorSession sensor = openShared("Sensor", "Plant", "readings", "csv", outputDir);
-        ConnectorSession pump = openShared("Pump", "Plant", "readings", "csv", outputDir);
-        Path file = outputDir.resolve("readings_" + DATE + ".csv").toAbsolutePath().normalize();
-
-        send(sensor, "1,2,3");
-        IOException error = expectFailure(() -> send(pump, "4,5"));
-        send(pump, "\"a,b\",5,6");
-        close(sensor);
-        close(pump);
+        send(session, "1,2,3");
+        IOException error = expectFailure(() -> send(session, "4,5"));
+        send(session, "\"a,b\",5,6");
+        close(session);
 
         assertEquals(FileConnectorPlugin.csvColumnsMessage(file, 2, 3), error.getMessage());
         assertEquals("1,2,3\n\"a,b\",5,6\n", read(file));
     }
 
     @Test
-    public void concurrentSharedWritesKeepEveryLineWhole() throws Exception {
-        int flows = 4;
+    public void concurrentSendsToOneSessionKeepEveryMessageWhole() throws Exception {
+        // The Core shares one session between the flows of a shared output
+        ConnectorSession session = openShared("all", "Plant", "json");
+        int threads = 4;
         int messages = 200;
-        List<ConnectorSession> shared = new ArrayList<>();
-        for (int f = 0; f < flows; f++) {
-            shared.add(openShared("Flow " + f, "Group " + f, "all", "txt", outputDir));
-        }
-        List<Thread> threads = new ArrayList<>();
+        List<Thread> workers = new ArrayList<>();
         List<Throwable> failures = java.util.Collections.synchronizedList(new ArrayList<>());
-        for (int f = 0; f < flows; f++) {
-            ConnectorSession session = shared.get(f);
-            String flow = "flow" + f;
-            Thread thread = new Thread(() -> {
+        for (int t = 0; t < threads; t++) {
+            String flow = "flow" + t;
+            Thread worker = new Thread(() -> {
                 try {
                     for (int i = 0; i < messages; i++) {
-                        send(session, flow + "-" + i);
+                        send(session, "{\"f\":\"" + flow + "\",\"i\":" + i + "}");
                     }
                 } catch (Exception e) {
                     failures.add(e);
                 }
             });
-            threads.add(thread);
-            thread.start();
+            workers.add(worker);
+            worker.start();
         }
-        for (Thread thread : threads) {
-            thread.join();
+        for (Thread worker : workers) {
+            worker.join();
         }
-        for (ConnectorSession session : shared) {
-            close(session);
-        }
+        close(session);
 
         assertTrue(failures.toString(), failures.isEmpty());
-        List<String> lines = Files.readAllLines(outputDir.resolve("all_" + DATE + ".txt"), StandardCharsets.UTF_8);
-        assertEquals(flows * messages, lines.size());
-        assertTrue(lines.stream().allMatch(line -> line.matches("flow\\d-\\d+")));
+        String text = read(outputDir.resolve("all_" + DATE + ".json"));
+        assertTrue(text.startsWith("[\n") && text.endsWith("\n]"));
+        assertEquals(threads * messages, text.split("\\{\"f\":").length - 1);
     }
 
     @Test
-    public void closingEverySharedSessionFreesTheFile() throws Exception {
-        ConnectorSession first = openShared("Sensor", "Plant", "readings", "json", outputDir.resolve("Plant"));
-        ConnectorSession second = openShared("Pump", "Plant", "readings", "json", outputDir.resolve("Plant"));
-        close(first);
-        close(second);
+    public void theSessionTellsWhichFileItWritesAndHowManyMessages() throws Exception {
+        ConnectorSession session = openShared("lecturas", "Plant", "txt");
+        send(session, "a");
+        send(session, "b");
 
-        // Now a flow that does not share it can write it
-        assertTrue(open("Pump", "Plant", "readings").isHealthy());
+        assertTrue(session instanceof com.gensynth.core.connectors.runtime.FileTarget);
+        com.gensynth.core.connectors.runtime.FileTarget target = (com.gensynth.core.connectors.runtime.FileTarget) session;
+        assertEquals(outputDir.resolve("lecturas_" + DATE + ".txt").toAbsolutePath().normalize(), target.file());
+        assertEquals(2, target.messagesWritten());
     }
 
     @Test
@@ -267,28 +215,6 @@ public class FileConnectorPluginTest {
     }
 
     @Test
-    public void aFlowThatStartsLaterJoinsTheSharedFileOfTheFirstOne() throws Exception {
-        ConnectorSession sensor = openShared("Sensor", "Plant", "readings", "txt", outputDir);
-        FileConnectorPlugin later = new FileConnectorPlugin(
-            java.time.Clock.fixed(java.time.Instant.parse("2026-11-30T21:06:00Z"), java.time.ZoneOffset.UTC));
-        Map<String, Object> raw = new LinkedHashMap<>();
-        raw.put("outputDir", outputDir.toString());
-        raw.put("fileName", "readings");
-        raw.put(FileConnectorPlugin.FORMAT, "txt");
-        raw.put(FileConnectorPlugin.SHARE_FILE, true);
-        ConnectorSession pump = later.connect(ConnectorConfig.resolve(later.fields(), raw),
-            new ConnectorContext("Pump", "Other", null));
-        sessions.add(pump);
-
-        send(sensor, "a");
-        send(pump, "b");
-        close(sensor);
-        close(pump);
-
-        assertEquals("a\nb\n", read(outputDir.resolve("readings_" + DATE + ".txt")));
-    }
-
-    @Test
     public void csvColumnsIgnoreCommasInQuotesAndLaterLines() {
         assertEquals(1, FileConnectorPlugin.csvColumns("abc".getBytes(StandardCharsets.UTF_8)));
         assertEquals(3, FileConnectorPlugin.csvColumns("a,\"b,c\",d".getBytes(StandardCharsets.UTF_8)));
@@ -301,15 +227,14 @@ public class FileConnectorPluginTest {
         return session;
     }
 
-    private ConnectorSession openShared(String flowName, String groupName, String fileName, String format, Path dir)
-            throws IOException {
+    /** A session as the Core opens it for a shared output named after the output. */
+    private ConnectorSession openShared(String outputName, String groupName, String format) throws IOException {
         Map<String, Object> raw = new LinkedHashMap<>();
-        raw.put("outputDir", dir.toString());
-        raw.put("fileName", fileName);
+        raw.put("outputDir", outputDir.toString());
         raw.put(FileConnectorPlugin.FORMAT, format);
-        raw.put(FileConnectorPlugin.SHARE_FILE, true);
+        raw.put(FileConnectorPlugin.SHARED_OUTPUT, true);
         ConnectorSession session = plugin.connect(ConnectorConfig.resolve(plugin.fields(), raw),
-            new ConnectorContext(flowName, groupName, null));
+            new ConnectorContext(outputName, groupName, null));
         sessions.add(session);
         return session;
     }

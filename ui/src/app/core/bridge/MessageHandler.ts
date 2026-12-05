@@ -18,8 +18,9 @@ import type {
   InitialStatePayload,
   UpdateStatusPayload,
   OpenProjectRequestedPayload,
+  OutputMonitorPayload,
 } from '../types';
-import type { ProjectSettings } from '../../types';
+import type { ProjectSettings, SharedOutput } from '../../types';
 
 export interface MessageHandlerOptions {
   config: BridgeConfig;
@@ -109,6 +110,12 @@ export class MessageHandler {
         break;
       case 'CLOSE_REQUESTED':
         this.emit('close-requested', {});
+        break;
+      case 'OUTPUTS_UPDATE':
+        this.emit('outputs-update', (message.payload ?? []) as SharedOutput[]);
+        break;
+      case 'OUTPUT_MONITOR':
+        this.emit('output-monitor', message.payload as OutputMonitorPayload);
         break;
     }
   }

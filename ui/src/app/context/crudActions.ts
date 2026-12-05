@@ -21,7 +21,8 @@ import { mapGroupFromCore } from './helpers/groupHelpers';
 import type { GroupState, FlowState, VariableState } from '../core/types';
 import type { OptimisticManager } from './optimisticManager';
 import { randomUUID } from '../core/randomId';
-import type { CreateFlowOptions, CreateVariableOptions, FlowConfigUpdate, GroupConfigUpdate } from './crudTypes';
+import type { CreateFlowOptions, CreateVariableOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
+import type { SharedOutput } from '../types';
 
 // ─────────────────────────────────────────────────────────────
 // Helper Types
@@ -250,7 +251,7 @@ export async function createFlow(
   options: CreateFlowOptions,
   onResponse?: (data: FlowState) => void,
 ): Promise<FlowState> {
-  const { name, technology, host, port, topic, interval, burst, template, connectorConfig, everyTicks, autoRename } = options;
+  const { name, technology, host, port, topic, interval, burst, template, connectorConfig, everyTicks, autoRename, outputId } = options;
   // Validations
   if (!groupId?.trim()) throwValidationError('groupId', 'is required');
   if (!name?.trim()) throwValidationError('name', 'is required');
@@ -272,6 +273,7 @@ export async function createFlow(
         template: template || '{}',
         ...(connectorConfig && { connectorConfig }),
         ...(autoRename && { autoRename: true }),
+        ...(outputId && { outputId }),
       }, onResponse);
 
       if (response && typeof response === 'object' && 'id' in response) {
@@ -523,5 +525,56 @@ export async function deleteVariable(
   } catch (error) {
     ctx.reportError('VARIABLES', `deleteVariable(${variableId})`, error);
     throw extractCommandError(error);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// SHARED OUTPUTS: Create, Update, Delete
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Creates a shared output with the id chosen by the UI, so the optimistic copy needs no
+ * reconciliation. The Core answers with OUTPUTS_UPDATE.
+ */
+export async function createOutput(ctx: CRUDActionContext, output: SharedOutput): Promise<void> {
+  if (!output.name?.trim()) throwValidationError('name', 'is required and cannot be empty');
+  if (!output.technology?.trim()) throwValidationError('technology', 'is required');
+  try {
+    if (ctx.connectionMode !== 'mock') {
+      await bridge.send('CREATE_OUTPUT', {
+        outputId: output.id,
+        name: output.name.trim(),
+        technology: output.technology,
+        connectorConfig: output.connectorConfig,
+      });
+    }
+  } catch (error) {
+    ctx.reportError('OUTPUTS', `createOutput(${output.name})`, error);
+    throw error;
+  }
+}
+
+/** Changes a shared output; its connection settings apply the next time its flows start. */
+export async function updateOutput(ctx: CRUDActionContext, outputId: string, changes: OutputConfigUpdate): Promise<void> {
+  if (!outputId?.trim()) throwValidationError('outputId', 'is required');
+  if (changes.name !== undefined && !changes.name.trim()) throwValidationError('name', 'cannot be empty');
+  try {
+    if (ctx.connectionMode !== 'mock') {
+      await bridge.send('UPDATE_OUTPUT', { outputId, ...changes, ...(changes.name !== undefined && { name: changes.name.trim() }) });
+    }
+  } catch (error) {
+    ctx.reportError('OUTPUTS', `updateOutput(${outputId})`, error);
+    throw error;
+  }
+}
+
+/**
+ * Deletes a shared output. The Core refuses it with OUTPUT_IN_USE while flows send to it; the
+ * error keeps its code and details (the flows) for the caller.
+ */
+export async function deleteOutput(ctx: CRUDActionContext, outputId: string): Promise<void> {
+  if (!outputId?.trim()) throwValidationError('outputId', 'is required');
+  if (ctx.connectionMode !== 'mock') {
+    await bridge.send('DELETE_OUTPUT', { outputId });
   }
 }

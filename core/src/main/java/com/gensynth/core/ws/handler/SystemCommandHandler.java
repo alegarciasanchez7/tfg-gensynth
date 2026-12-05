@@ -158,17 +158,20 @@ public class SystemCommandHandler implements CommandHandler {
     }
 
     private Optional<StartProblem> checkConnector(GroupRuntime group, FlowRuntime flow) {
-        Optional<ConnectorDescriptor> descriptor = ctx.getConnectorCatalogService().findLatestConnector(flow.technology);
+        // A flow that sends to a shared output uses the connector and settings of the output
+        FlowCommandHandler.ConnectorTarget target = ctx.getServer().flowCommandHandler.connectorTarget(flow);
+        String where = target.output() == null ? "" : " of shared output '" + target.output().getName() + "'";
+        Optional<ConnectorDescriptor> descriptor = ctx.getConnectorCatalogService().findLatestConnector(target.technology());
         if (descriptor.isEmpty()) {
             return Optional.of(new StartProblem(StartProblem.Kind.CONNECTOR_NOT_INSTALLED, group.name, flow.name,
-                "Connector '" + flow.technology + "' is not installed", null));
+                "Connector '" + target.technology() + "'" + where + " is not installed", null));
         }
         try {
-            ConnectorConfig.resolve(descriptor.get().fieldDefinitions(), FlowCommandHandler.sessionConfig(flow));
+            ConnectorConfig.resolve(descriptor.get().fieldDefinitions(), target.config());
             return Optional.empty();
         } catch (ConnectorConfigException e) {
             return Optional.of(new StartProblem(StartProblem.Kind.INVALID_CONNECTOR_CONFIG, group.name, flow.name,
-                "Invalid " + descriptor.get().getDisplayName() + " settings: " + String.join("; ", e.getErrors()), null));
+                "Invalid " + descriptor.get().getDisplayName() + " settings" + where + ": " + String.join("; ", e.getErrors()), null));
         }
     }
 

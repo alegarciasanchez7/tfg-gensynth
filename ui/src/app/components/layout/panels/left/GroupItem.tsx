@@ -318,6 +318,7 @@ export function GroupItem({
         latestConnectors={latestConnectors}
         onCreateFlow={onCreateFlow}
         onSelectFlow={onSelectFlow}
+        outputs={state.outputs}
       />
 
       <ConfirmDeleteDialog
@@ -360,6 +361,7 @@ export function GroupItem({
             latestConnectors={latestConnectors}
             onCreateFlow={onCreateFlow}
             onSelectFlow={onSelectFlow}
+            outputs={state.outputs}
           />
         </div>
       )}

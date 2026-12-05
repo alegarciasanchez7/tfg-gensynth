@@ -35,6 +35,10 @@ describe('FlowWorkspace', () => {
     connectorHealthSummary: [],
     flowConnectorSelections: {},
     flowConnectorConfigs: {},
+    outputs: [],
+    groups: [],
+    latestConnectors: [],
+    formatTemplates: {},
   };
 
   const group: Group = {

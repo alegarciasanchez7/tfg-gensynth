@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { Input } from '../../../ui/input';
-import type { Group, Flow } from '../../../../types';
+import type { Group, Flow, SharedOutput } from '../../../../types';
+import { SendsToSwitch } from '../../../workspace/flows/SendsToSection';
 import type { ConnectorPluginDescriptor } from '../../../../core/types';
 import { ConnectorConfigForm } from '../../../common/ConnectorConfigForm';
 import { NamingPatternFields } from '../../../common/NamingPatternFields';
@@ -91,6 +92,8 @@ interface CreateFlowDialogProps {
   onSelectFlow?: (groupId: string, flowId: string) => void;
   /** Repeater mode: creates N flows with the same initial configuration and a naming pattern. */
   repeat?: boolean;
+  /** Shared outputs the new flow may send to instead of its own connector. */
+  outputs?: readonly SharedOutput[];
 }
 
 export function CreateFlowDialog({
@@ -102,6 +105,7 @@ export function CreateFlowDialog({
   onCreateFlow,
   onSelectFlow,
   repeat = false,
+  outputs = [],
 }: Readonly<CreateFlowDialogProps>) {
   const [selectedGroupId, setSelectedGroupId] = useState(groupId || '');
   const [flowName, setFlowName] = useState('');
@@ -111,6 +115,9 @@ export function CreateFlowDialog({
   const [repeatPattern, setRepeatPattern] = useState(DEFAULT_REPEAT_PATTERN);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [connectorConfig, setConnectorConfig] = useState<Record<string, unknown>>({});
+  // Shared output of the new flow; '' = its own connector
+  const [outputId, setOutputId] = useState('');
+  const sharedOutput = outputs.find((output) => output.id === outputId) ?? null;
 
   const selectedConnector = latestConnectors.find((c) => c.pluginId === flowTechnology);
 
@@ -125,6 +132,7 @@ export function CreateFlowDialog({
       setRepeatCount(DEFAULT_REPEAT_COUNT);
       setRepeatPattern(DEFAULT_REPEAT_PATTERN);
       setIsSubmitting(false);
+      setOutputId('');
       if (!groupId) {
         setSelectedGroupId('');
       }
@@ -133,8 +141,10 @@ export function CreateFlowDialog({
 
   const everyTicksValid = isPositiveInteger(flowEveryTicks);
   const repeatValid = !repeat || (isPositiveInteger(repeatCount) && repeatPattern.trim() !== '');
-  const connectorValid = Boolean(selectedConnector)
-    && Object.keys(validateConnectorConfig(selectedConnector?.fields ?? [], connectorConfig)).length === 0;
+  // A flow that sends to a shared output uses the output's connector and settings
+  const connectorValid = sharedOutput !== null || (Boolean(selectedConnector)
+    && Object.keys(validateConnectorConfig(selectedConnector?.fields ?? [], connectorConfig)).length === 0);
+  const technology = sharedOutput ? sharedOutput.technology : flowTechnology.trim();
 
   // Flow names must be unique inside the group (the Core rejects duplicates too). The Repeater
   // instead asks the Core to rename taken names with a " (2)" suffix, shown in its preview
@@ -145,7 +155,7 @@ export function CreateFlowDialog({
 
   const handleCreateFlow = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    if (isSubmitting || !everyTicksValid || !repeatValid || !connectorValid || !selectedConnector || nameError) return;
+    if (isSubmitting || !everyTicksValid || !repeatValid || !connectorValid || !technology || nameError) return;
     const targetGroupId = groupId || selectedGroupId;
     if (!targetGroupId) {
       toast.error('Please select a group first');
@@ -164,13 +174,14 @@ export function CreateFlowDialog({
       for (const name of names) {
         created.push(await onCreateFlow(targetGroupId, {
           name,
-          technology: flowTechnology.trim(),
+          technology,
           // Legacy host/port/topic: the destination is part of the connector configuration.
           // Legacy interval/burst are left out: generation is paced by the global tick clock.
           host: '',
           port: 0,
           template: '{}',
-          connectorConfig,
+          connectorConfig: sharedOutput ? {} : connectorConfig,
+          outputId: sharedOutput?.id ?? null,
           everyTicks,
           autoRename: repeat, // the Repeater never fails on a taken name
         }));
@@ -269,6 +280,38 @@ export function CreateFlowDialog({
                 <p className="text-[10px] text-[var(--c-tx4)]">1 message every N ticks (whole number ≥ 1)</p>
               </div>
 
+              {outputs.length > 0 && (
+                <div className="space-y-2 sm:col-span-2">
+                  <span className="text-xs text-[var(--c-tx3)]">Sends to</span>
+                  <SendsToSwitch
+                    shared={sharedOutput !== null}
+                    onChange={(shared) => setOutputId(shared ? outputs[0].id : '')}
+                  />
+                </div>
+              )}
+
+              {sharedOutput ? (
+                <div className="space-y-2 sm:col-span-2">
+                  <label className="text-xs text-[var(--c-tx3)]" htmlFor="flow-output">
+                    Shared output
+                  </label>
+                  <select
+                    id="flow-output"
+                    value={sharedOutput.id}
+                    onChange={(event) => setOutputId(event.target.value)}
+                    className="flex h-9 w-full rounded-md border border-[var(--c-br1)] bg-[var(--c-bg1)] px-3 py-2 text-sm text-[var(--c-tx1)] shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500"
+                  >
+                    {outputs.map((output) => (
+                      <option key={output.id} value={output.id}>
+                        {output.name} · {latestConnectors.find((c) => c.pluginId === output.technology)?.displayName ?? output.technology}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-[var(--c-tx4)]">
+                    No connector fields here: the flow uses those of "{sharedOutput.name}".
+                  </p>
+                </div>
+              ) : (<>
               <div className="space-y-2 sm:col-span-2">
                 <label className="text-xs text-[var(--c-tx3)]" htmlFor="flow-connector">
                   Connector
@@ -300,6 +343,7 @@ export function CreateFlowDialog({
                   />
                 </div>
               )}
+              </>)}
             </div>
 
             {repeat && (
@@ -335,7 +379,7 @@ export function CreateFlowDialog({
                 isSubmitting
                 || (!groupId && !selectedGroupId)
                 || !flowName.trim()
-                || !flowTechnology.trim()
+                || !technology
                 || !everyTicksValid
                 || !repeatValid
                 || !connectorValid

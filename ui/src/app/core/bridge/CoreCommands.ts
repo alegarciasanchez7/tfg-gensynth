@@ -1,6 +1,6 @@
 import { bridge } from '../bridge';
 import type { OpenOutputFolderResponsePayload, OutputFolderResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload } from '../types';
-import type { Group, ProjectSettings, Variable } from '../../types';
+import type { Group, MonitorTarget, ProjectSettings, SharedOutput, Variable } from '../../types';
 
 export const CoreCommands = {
   // System
@@ -25,11 +25,25 @@ export const CoreCommands = {
   reorderGroups: (groupIds: string[]) => bridge.send('REORDER_GROUPS', { groupIds }),
 
   // Flows
-  createFlow: (config: { groupId: string; name: string; technology: string; host: string; port: number }) =>
+  createFlow: (config: { groupId: string; name: string; technology: string; host: string; port: number; outputId?: string | null }) =>
     bridge.send('CREATE_FLOW', config),
   deleteFlow: (flowId: string, groupId: string) => bridge.send('DELETE_FLOW', { flowId, groupId }),
   updateFlow: (config: { flowId: string; groupId: string; [key: string]: unknown }) =>
     bridge.send('UPDATE_FLOW_CONFIG', config),
+
+  // Shared outputs
+  createOutput: (config: { name: string; technology: string; connectorConfig?: Record<string, unknown>; outputId?: string }) =>
+    bridge.send('CREATE_OUTPUT', config),
+  updateOutput: (config: { outputId: string; name?: string; technology?: string; connectorConfig?: Record<string, unknown> }) =>
+    bridge.send('UPDATE_OUTPUT', config),
+  /** Refused with OUTPUT_IN_USE (the flows in the error details) while flows use the output. */
+  deleteOutput: (outputId: string) => bridge.send('DELETE_OUTPUT', { outputId }),
+
+  // Live monitor of an output or a flow
+  subscribeOutputMonitor: (target: MonitorTarget) => bridge.send('SUBSCRIBE_OUTPUT_MONITOR', target),
+  unsubscribeOutputMonitor: (target: MonitorTarget) => bridge.send('UNSUBSCRIBE_OUTPUT_MONITOR', target),
+  /** Opens the file the output (or the flow's File Output) writes; the Core picks the path. */
+  openOutputFile: (target: MonitorTarget) => bridge.send<'OPEN_OUTPUT_FILE', { path?: string }>('OPEN_OUTPUT_FILE', target),
 
   // Variables
   createVariable: (config: { name: string; type: string; scope: 'global' | 'group' | 'local'; config?: Record<string, unknown> }) =>
@@ -55,8 +69,8 @@ export const CoreCommands = {
     bridge.send<'UNINSTALL_PLUGIN', PluginInstallResultPayload>('UNINSTALL_PLUGIN', { pluginId, pluginVersion }),
 
   // State management
-  importState: (groups: Group[], variables: Variable[], settings?: ProjectSettings) =>
-    bridge.send('IMPORT_STATE', settings ? { groups, variables, settings } : { groups, variables }),
+  importState: (groups: Group[], variables: Variable[], settings?: ProjectSettings, outputs: SharedOutput[] = []) =>
+    bridge.send('IMPORT_STATE', settings ? { groups, variables, settings, outputs } : { groups, variables, outputs }),
   exportState: (filePath: string) =>
     bridge.send<'EXPORT_STATE', StateFileResponsePayload>('EXPORT_STATE', { filePath }),
 
