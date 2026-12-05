@@ -105,6 +105,10 @@ public class CliHighlighterTest {
         assertEquals(CliTheme.SUCCESS, styleAt("edit good.gsynth", 5));
         assertEquals(CliTheme.ACCENT, styleAt("edit new", 5));
         assertEquals(CliTheme.INFO, styleAt("see docs", 4));
+        assertEquals(CliTheme.INFO, styleAt("output docs", 7));
+        assertEquals(CliTheme.ACCENT, styleAt("output default", 7));
+        assertEquals(CliTheme.WARNING, styleAt("output good.gsynth", 7));
+        assertEquals(CliTheme.PLAIN, styleAt("output new-folder", 7));
         manager.start(workingDir.resolve("good.gsynth"));
 
         assertEquals(CliTheme.ACCENT, styleAt("tick 1 500ms", 5));

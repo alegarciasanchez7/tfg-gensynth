@@ -111,6 +111,10 @@ public class CliCompleter implements Completer {
             case "stop", "tick" -> addIds(candidates, true, true);
             case "metrics" -> addIds(candidates, true, false);
             case "plugins" -> PluginCommands.SUBCOMMANDS.forEach(name -> candidates.add(new Candidate(name)));
+            case "output" -> {
+                addPaths(typed, candidates, null);
+                candidates.add(new Candidate("default", "default", null, "the default folder", null, null, true));
+            }
             default -> {
                 // No arguments to complete
             }
@@ -161,7 +165,8 @@ public class CliCompleter implements Completer {
      * working folder when there is none). Hidden entries are offered only once the name typed
      * starts with a dot, as in a terminal.
      *
-     * @param highlighted the files shown in green: valid projects, or plugin JARs
+     * @param highlighted the files shown in green (valid projects, or plugin JARs), or null to
+     *                    offer folders only
      */
     private void addPaths(String typed, List<Candidate> candidates, Predicate<Path> highlighted) {
         int lastSeparator = lastSeparator(typed);
@@ -197,7 +202,7 @@ public class CliCompleter implements Completer {
         String name = entry.getFileName().toString();
         if (Files.isDirectory(entry)) {
             addFolder(folderPart + name, name, separator, candidates);
-        } else {
+        } else if (highlighted != null) {
             String display = highlighted.test(entry) ? theme.paint(name, CliTheme.SUCCESS) : name;
             candidates.add(new Candidate(folderPart + name, display, null, null, null, null, true));
         }

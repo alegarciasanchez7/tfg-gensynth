@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.DevicePreferences;
+import com.gensynth.core.config.FolderAccess;
+import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.core.connectors.runtime.ConnectorDescriptor;
 import com.gensynth.core.model.ProjectReport;
@@ -44,6 +46,74 @@ public class SimulationManager implements ISimulationManager {
          * @return base path of the session folder; the simulation id is appended to it
          */
         String newSession(Consumer<String> warnings);
+
+        /**
+         * @return the folder where the next sessions create their folder
+         * @throws IllegalStateException if these folders have no preference to read
+         */
+        default OutputFolderInfo current() {
+            throw new IllegalStateException(NO_OUTPUT_PREFERENCE);
+        }
+
+        /**
+         * Changes the folder where the next sessions create their folder.
+         *
+         * @param folder an absolute folder, or null for the default one
+         * @return the folder now in use
+         * @throws IllegalArgumentException if the folder is not absolute or cannot be written
+         * @throws IllegalStateException    if these folders have no preference, or it cannot be saved
+         */
+        default OutputFolderInfo change(Path folder) {
+            throw new IllegalStateException(NO_OUTPUT_PREFERENCE);
+        }
+    }
+
+    private static final String NO_OUTPUT_PREFERENCE = "The output folder cannot be changed in this session";
+
+    /**
+     * Output folders inside the folder saved in the preferences file of the desktop application.
+     * The file is read again on every use, so a folder changed in the desktop application applies
+     * without reopening the command line, and one changed here applies to the desktop application
+     * the next time it opens.
+     *
+     * @param preferencesFile the preferences file of the desktop application
+     * @param defaultFolder   folder used when none was chosen or the chosen one cannot be written
+     */
+    record PreferredOutputFolders(Path preferencesFile, Path defaultFolder) implements OutputFolders {
+
+        @Override
+        public String newSession(Consumer<String> warnings) {
+            return AppPaths.newSessionOutputDir(preferences().sessionsFolder(defaultFolder, warnings));
+        }
+
+        @Override
+        public OutputFolderInfo current() {
+            Path defaultPath = defaultFolder.toAbsolutePath();
+            Path chosen = preferences().outputFolder().orElse(null);
+            return new OutputFolderInfo(chosen != null ? chosen : defaultPath, defaultPath, chosen != null);
+        }
+
+        @Override
+        public OutputFolderInfo change(Path folder) {
+            if (folder != null) {
+                if (!folder.isAbsolute()) {
+                    throw new IllegalArgumentException("The output folder must be a full path: " + folder);
+                }
+                if (!DevicePreferences.isWritableFolder(folder)) {
+                    throw new IllegalArgumentException(FolderAccess.noPermissionMessage(folder));
+                }
+            }
+            try {
+                preferences().setOutputFolder(folder);
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not save the output folder: " + e.getMessage(), e);
+            }
+            return current();
+        }
+
+        private DevicePreferences preferences() {
+            return new DevicePreferences(preferencesFile);
+        }
     }
 
     /** Loads the connector plugins: once at the start and again after every plugin change. */
@@ -96,8 +166,17 @@ public class SimulationManager implements ISimulationManager {
      * @return the output folders
      */
     static OutputFolders preferredOutputFolders(Path preferencesFile, Path defaultFolder) {
-        return warnings -> AppPaths.newSessionOutputDir(
-            new DevicePreferences(preferencesFile).sessionsFolder(defaultFolder, warnings));
+        return new PreferredOutputFolders(preferencesFile, defaultFolder);
+    }
+
+    @Override
+    public OutputFolderInfo outputFolder() {
+        return outputFolders.current();
+    }
+
+    @Override
+    public OutputFolderInfo changeOutputFolder(Path folder) {
+        return outputFolders.change(folder);
     }
 
     @Override

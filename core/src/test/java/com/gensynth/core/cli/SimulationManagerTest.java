@@ -2,6 +2,7 @@ package com.gensynth.core.cli;
 
 import com.gensynth.core.config.DevicePreferences;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
+import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.StartProblem;
@@ -283,6 +284,34 @@ public class SimulationManagerTest {
         DevicePreferences.inFolder(stateDir.toString()).setOutputFolder(file.resolve("results"));
         assertEquals(defaultFolder.toAbsolutePath(), Paths.get(folders.newSession(warnings::add)).getParent());
         assertEquals(1, warnings.size());
+    }
+
+    @Test
+    public void outputFolderIsChangedAndSavedForTheDesktopApplication() throws Exception {
+        Path stateDir = temp.newFolder("state").toPath();
+        Path defaultFolder = temp.newFolder("default").toPath();
+        Path chosen = temp.getRoot().toPath().resolve("chosen");
+        SimulationManager withPreferences = new SimulationManager(ConnectorCatalogService::new,
+            SimulationManager.preferredOutputFolders(stateDir.resolve(DevicePreferences.FILE_NAME), defaultFolder));
+        try {
+            assertEquals(new OutputFolderInfo(defaultFolder.toAbsolutePath(), defaultFolder.toAbsolutePath(), false),
+                withPreferences.outputFolder());
+
+            OutputFolderInfo changed = withPreferences.changeOutputFolder(chosen);
+
+            assertEquals(new OutputFolderInfo(chosen, defaultFolder.toAbsolutePath(), true), changed);
+            assertEquals(java.util.Optional.of(chosen), DevicePreferences.inFolder(stateDir.toString()).outputFolder());
+            SimulationSnapshot started = withPreferences.start(project("a.gsynth"));
+            assertEquals(chosen, Paths.get(started.outputDir()).getParent());
+
+            assertThrows(IllegalArgumentException.class, () -> withPreferences.changeOutputFolder(Paths.get("relative")));
+            assertEquals(chosen, withPreferences.outputFolder().path());
+
+            assertFalse(withPreferences.changeOutputFolder(null).custom());
+            assertTrue(DevicePreferences.inFolder(stateDir.toString()).outputFolder().isEmpty());
+        } finally {
+            withPreferences.shutdown();
+        }
     }
 
     @Test

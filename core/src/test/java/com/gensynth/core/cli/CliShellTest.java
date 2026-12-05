@@ -1,6 +1,8 @@
 package com.gensynth.core.cli;
 
 import com.gensynth.core.api.IDesktopLauncher;
+import com.gensynth.core.config.DevicePreferences;
+import com.gensynth.core.config.FolderAccess;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import org.jline.terminal.Size;
 import org.jline.terminal.Terminal;
@@ -383,6 +385,49 @@ public class CliShellTest {
     }
 
     @Test
+    public void outputShowsAndChangesTheFolderOfTheNextSimulations() throws Exception {
+        Path stateDir = temp.newFolder("state").toPath();
+        Path defaultFolder = temp.newFolder("default").toPath();
+        manager.shutdown();
+        manager = new SimulationManager(ConnectorCatalogService::new,
+            SimulationManager.preferredOutputFolders(stateDir.resolve(DevicePreferences.FILE_NAME), defaultFolder));
+        TestProjects.fileProject(workingDir.resolve("a.gsynth"));
+        Path file = java.nio.file.Files.writeString(workingDir.resolve("a-file.txt"), "x");
+
+        String output = run("""
+            output
+            output "my results"
+            output
+            start a.gsynth
+            output a-file.txt/inside
+            output a b
+            output default
+            output
+            exit
+            """);
+
+        Path chosen = workingDir.resolve("my results");
+        assertTrue(output, output.contains("Output folder: " + defaultFolder.toAbsolutePath() + " (default)"));
+        assertTrue(output, output.contains("Output folder set to " + chosen));
+        assertTrue(output, output.contains("Output folder: " + chosen + System.lineSeparator()));
+        assertTrue("created when missing", java.nio.file.Files.isDirectory(chosen));
+        // The next start writes inside the chosen folder
+        assertTrue(output, output.contains("    Output folder: " + chosen.resolve("OUTPUT_FILES_")));
+        assertTrue(output, output.contains("Error: " + FolderAccess.noPermissionMessage(file.resolve("inside"))));
+        assertTrue(output, output.contains("Usage: output | output <folder> | output default"));
+        assertTrue(output, output.contains("Output folder set back to the default: " + defaultFolder.toAbsolutePath()));
+        // Saved where the desktop application reads it
+        assertTrue(DevicePreferences.inFolder(stateDir.toString()).outputFolder().isEmpty());
+    }
+
+    @Test
+    public void outputCannotChangeAFolderWithoutPreferences() throws Exception {
+        String output = run("output\nexit\n");
+
+        assertTrue(output, output.contains("Error: The output folder cannot be changed in this session"));
+    }
+
+    @Test
     public void theCliEditionHasNoEdit() throws Exception {
         // Without a desktop launcher (CLI edition) edit is not listed and explains why
         String output = run("help\nedit a.gsynth\nedit\nexit\n");
@@ -390,7 +435,7 @@ public class CliShellTest {
         assertFalse(output, output.contains("edit <file.gsynth>"));
         assertTrue(output, output.contains("Error: " + CliShell.EDIT_UNAVAILABLE));
         assertFalse(output, output.contains("Usage: edit"));
-        assertEquals(java.util.Set.of("start", "see", "stop", "tick", "metrics", "list", "plugins", "clear", "help", "exit"),
+        assertEquals(java.util.Set.of("start", "see", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"),
             CliShell.commands(false));
         assertFalse("edit is not suggested", CliShell.unknownCommand("edti", CliShell.commands(false)).contains("'edit'"));
         assertTrue(CliShell.unknownCommand("edti").contains("Did you mean 'edit'?"));

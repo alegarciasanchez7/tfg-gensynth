@@ -84,7 +84,13 @@ public final class DevicePreferences {
         return defaultFolder;
     }
 
-    private static boolean isWritableFolder(Path folder) {
+    /**
+     * Creates the folder when missing and tells whether GenSynth can write in it.
+     *
+     * @param folder the folder to check
+     * @return true when the folder exists (or was created) and a file can be created in it
+     */
+    public static boolean isWritableFolder(Path folder) {
         try {
             Files.createDirectories(folder);
         } catch (IOException | SecurityException e) {
