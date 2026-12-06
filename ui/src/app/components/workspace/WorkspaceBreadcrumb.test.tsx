@@ -17,6 +17,7 @@ describe('WorkspaceBreadcrumb', () => {
       threads: 1,
       outputMode: 'parallel',
       sequentialOrder: 'flow' as const,
+      startDelayTicks: 0,
       enabled: true,
       expanded: true,
       flows: [

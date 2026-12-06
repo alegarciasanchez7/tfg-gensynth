@@ -66,9 +66,45 @@ function validateSequentialOrder(read: FieldReader): Error | null {
     : null;
 }
 
-/** The tick timing fields shared by CREATE_FLOW and UPDATE_FLOW_CONFIG. */
+/** Start delay of a group (optional): an integer >= 0. */
+function validateStartDelay(read: FieldReader): Error | null {
+  const delay = read('startDelayTicks');
+  return delay !== undefined && !(Number.isInteger(delay) && (delay as number) >= 0)
+    ? new Error('startDelayTicks must be an integer >= 0')
+    : null;
+}
+
+/** A list of ids, as in flowIds and groupIds. */
+function isIdList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(id => typeof id === 'string');
+}
+
+/** Output of a flow (optional): an id. The Core refuses null in UPDATE_FLOW_CONFIG: a flow always has one. */
+function validateOutputId(read: FieldReader): Error | null {
+  const outputId = read('outputId');
+  return outputId === undefined || outputId === null || typeof outputId === 'string'
+    ? null
+    : new Error('outputId must be an output id or null');
+}
+
+/** The tick timing and output fields shared by CREATE_FLOW and UPDATE_FLOW_CONFIG. */
 function validateFlowTiming(read: FieldReader): Error | null {
-  return validateEveryTicks(read) ?? validateEventLoss(read);
+  return validateEveryTicks(read) ?? validateEventLoss(read) ?? validateOutputId(read);
+}
+
+/** connectorConfig (optional): an object. */
+function validateConnectorConfig(read: FieldReader): Error | null {
+  const config = read('connectorConfig');
+  return config === undefined || isPlainObject(config) ? null : new Error('connectorConfig must be an object');
+}
+
+/** The target of the live monitor: outputId or flowId. */
+function validateMonitorTarget(read: FieldReader, type: UICommandType): Error | null {
+  const outputId = read('outputId');
+  const flowId = read('flowId');
+  return (typeof outputId === 'string' && outputId.trim()) || (typeof flowId === 'string' && flowId.trim())
+    ? null
+    : new Error(`El comando ${type} requiere outputId o flowId`);
 }
 
 const noPayload: PayloadValidator = () => null;
@@ -106,19 +142,22 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
   DELETE_FLOW: (read) =>
     requireStrings(read, ['flowId', 'groupId'], 'El comando DELETE_FLOW requiere flowId y groupId'),
   CREATE_GROUP: (read) =>
-    validateSequentialOrder(read) ?? requireStringField(read, 'name', 'El comando CREATE_GROUP requiere name'),
+    validateSequentialOrder(read) ?? validateStartDelay(read)
+    ?? requireStringField(read, 'name', 'El comando CREATE_GROUP requiere name'),
   CREATE_FLOW: (read) =>
     validateFlowTiming(read)
     ?? requireStrings(read, ['groupId', 'name', 'technology'], 'El comando CREATE_FLOW requiere groupId, name y technology'),
   UPDATE_GROUP_CONFIG: (read) => {
-    const orderError = validateSequentialOrder(read);
-    if (orderError) return orderError;
+    const fieldError = validateSequentialOrder(read) ?? validateStartDelay(read);
+    if (fieldError) return fieldError;
     const flowIds = read('flowIds');
-    if (flowIds !== undefined && !(Array.isArray(flowIds) && flowIds.every(id => typeof id === 'string'))) {
+    if (flowIds !== undefined && !isIdList(flowIds)) {
       return new Error('flowIds must be a list of flow ids');
     }
     return requireStringField(read, 'groupId', 'El comando UPDATE_GROUP_CONFIG requiere groupId');
   },
+  REORDER_GROUPS: (read) =>
+    isIdList(read('groupIds')) ? null : new Error('El comando REORDER_GROUPS requiere groupIds (lista de ids)'),
   UPDATE_FLOW_CONFIG: (read) =>
     validateFlowTiming(read)
     ?? requireStrings(read, ['flowId', 'groupId'], 'El comando UPDATE_FLOW_CONFIG requiere flowId y groupId'),
@@ -142,11 +181,18 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
     requireStrings(read, ['message'], 'El comando UI_LOG requiere message'),
   UPDATE_SETTINGS: (read) => {
     const tick = read('tick');
+    const groupsMode = read('groupsMode');
+    if (tick === undefined && groupsMode === undefined) {
+      return new Error('El comando UPDATE_SETTINGS requiere tick o groupsMode');
+    }
+    if (groupsMode !== undefined && groupsMode !== 'parallel' && groupsMode !== 'sequential') {
+      return new Error("groupsMode must be 'parallel' or 'sequential'");
+    }
     const readTick = fieldReader(tick);
-    return isPlainObject(tick)
+    return tick === undefined || (isPlainObject(tick)
       && typeof readTick('mode') === 'string'
       && typeof readTick('value') === 'number'
-      && typeof readTick('unit') === 'string'
+      && typeof readTick('unit') === 'string')
       ? null
       : new Error('El comando UPDATE_SETTINGS requiere tick con mode, value y unit');
   },
@@ -156,8 +202,23 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
       ? null
       : new Error('El comando UPDATE_OUTPUT_FOLDER requiere path (texto o null)');
   },
+  CLOSE_WINDOW: (read) =>
+    typeof read('confirmed') === 'boolean' ? null : new Error('El comando CLOSE_WINDOW requiere confirmed (booleano)'),
   INSTALL_UPDATE: (read) =>
     requireStringField(read, 'version', 'El comando INSTALL_UPDATE requiere version'),
+  CREATE_OUTPUT: (read) =>
+    validateConnectorConfig(read)
+    ?? requireStringField(read, 'name', 'El comando CREATE_OUTPUT requiere name')
+    ?? requireStringField(read, 'technology', 'El comando CREATE_OUTPUT requiere technology'),
+  UPDATE_OUTPUT: (read) =>
+    validateConnectorConfig(read)
+    ?? requireStringField(read, 'outputId', 'El comando UPDATE_OUTPUT requiere outputId'),
+  DELETE_OUTPUT: (read) =>
+    requireStringField(read, 'outputId', 'El comando DELETE_OUTPUT requiere outputId'),
+  SUBSCRIBE_OUTPUT_MONITOR: validateMonitorTarget,
+  // Without a target it stops every subscription of the connection
+  UNSUBSCRIBE_OUTPUT_MONITOR: noPayload,
+  OPEN_OUTPUT_FILE: validateMonitorTarget,
 };
 
 export function validateCommand<T extends UICommandType>(

@@ -26,6 +26,7 @@ const group: Group = {
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   flows: [],
   expanded: false,
   enabled: true,
@@ -36,7 +37,7 @@ function renderItem(
   onSelectGroup = vi.fn(),
   item: Group = group,
 ) {
-  mockUseApp.mockReturnValue({ state: { flowMetrics: undefined, dirtyItems: undefined } });
+  mockUseApp.mockReturnValue({ state: { flowMetrics: undefined, dirtyItems: undefined, outputs: [] }, actions: { createOutput: vi.fn() } });
   return render(
     <GroupItem
       group={item}

@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 import { CoreCommands } from '../core/bridge';
-import type { TickSettings } from '../types';
+import type { OutputMode, TickSettings } from '../types';
 
 import { toast } from 'sonner';
 import { OptimisticManager } from './optimisticManager';
@@ -111,6 +111,11 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
   );
 
   // Selection Actions
+  const selectOutput = useCallback(
+    (outputId: string) => selectionActions.selectOutput(dispatch)(outputId),
+    [],
+  );
+
   const selectGroup = useCallback(
     (groupId: string) => selectionActions.selectGroup(dispatch)(groupId),
     []
@@ -233,6 +238,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       groups: current.groups,
       variables: current.variables,
       settings: current.settings,
+      outputs: current.outputs,
       file: {
         fileName: current.currentFileName,
         filePath: current.currentFilePath,
@@ -258,7 +264,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
     save: saveProjectState,
   });
 
-  const discardItemChanges = useCallback((type: 'group' | 'flow' | 'variable', id: string) => {
+  const discardItemChanges = useCallback((type: 'group' | 'flow' | 'variable' | 'output', id: string) => {
     const current = stateRef.current;
     return discardActions.discardItemChanges(
       {
@@ -268,6 +274,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
         groups: current.groups,
         variables: current.variables,
         settings: current.settings,
+        outputs: current.outputs,
       },
       type,
       id,
@@ -283,6 +290,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       groups: current.groups,
       variables: current.variables,
       settings: current.settings,
+      outputs: current.outputs,
     });
   }, []);
 
@@ -302,6 +310,17 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
         getSettings: () => stateRef.current.settings,
         reportCommandError,
       })(tick),
+    [reportCommandError]
+  );
+
+  const updateGroupsMode = useCallback(
+    (groupsMode: OutputMode) =>
+      settingsActions.updateGroupsMode({
+        dispatch,
+        getConnectionMode: () => stateRef.current.connectionMode,
+        getSettings: () => stateRef.current.settings,
+        reportCommandError,
+      })(groupsMode),
     [reportCommandError]
   );
 
@@ -401,6 +420,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       setAutoSave,
       setAutoSaveInterval,
       updateTickSettings,
+      updateGroupsMode,
       setOutputFolder,
       openOutputFolder,
       checkForUpdates,
@@ -411,6 +431,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       setCheckUpdatesAtStartup,
       clearUpdateStatus,
       selectGroup,
+      selectOutput,
       selectFlow,
       selectVariable,
       clearVariableSelection,
@@ -431,9 +452,9 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
   }), [
     startSystem, stopSystem, toggleSystem, newProjectState, loadProjectState, saveProjectState,
     saveProjectStateAs, discardItemChanges, discardAllChanges, setAutoSave, setAutoSaveInterval,
-    updateTickSettings, setOutputFolder, openOutputFolder, checkForUpdates, installUpdate, cancelUpdate,
+    updateTickSettings, updateGroupsMode, setOutputFolder, openOutputFolder, checkForUpdates, installUpdate, cancelUpdate,
     setUpdateDialogOpen, skipUpdateVersion, setCheckUpdatesAtStartup, clearUpdateStatus,
-    selectGroup, selectFlow, selectVariable, clearVariableSelection, clearSelection,
+    selectGroup, selectOutput, selectFlow, selectVariable, clearVariableSelection, clearSelection,
     toggleGroupExpanded, startGroup, stopGroup, crudActions, getVariables, setFormatTemplate,
     setFlowConnectorSelection, setFlowConnectorConfig, insertVariable, registerTemplateEditor,
     setBottomTab, toggleTheme, clearLogs,

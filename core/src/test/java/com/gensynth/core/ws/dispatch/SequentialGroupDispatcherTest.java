@@ -38,6 +38,32 @@ public class SequentialGroupDispatcherTest {
     }
 
     @Test
+    public void everyDueFlowIsDoneOnceWhetherSentSkippedOrDropped() {
+        dispatcher = new SequentialGroupDispatcher(group, List.of(a, b, c), handler, 2, SequentialOrder.FLOW, new Random());
+        AtomicInteger done = new AtomicInteger();
+
+        // Three messages do not fit in a queue of two: the whole tick is skipped
+        assertFalse(dispatcher.dispatch(List.of(a, b, c), 1L, 1L, done::incrementAndGet));
+        assertEquals(3, done.get());
+
+        handler.failingFlows.add("C");
+        CountDownLatch slowA = new CountDownLatch(1);
+        handler.blockedFlows.put("A", slowA);
+        assertTrue(dispatcher.dispatch(List.of(a, b), 2L, 2L, done::incrementAndGet));
+        await("A is being published", () -> handler.publishStarted.contains("A1"));
+        // C fails to generate: done at once
+        dispatcher.dispatch(List.of(c), 2L, 2L, done::incrementAndGet);
+        assertEquals(4, done.get());
+
+        // Shut down while A is being published and B waits: B is dropped, A finishes
+        dispatcher.shutdown();
+        assertEquals(5, done.get());
+        slowA.countDown();
+        await("A is done", () -> done.get() == 6);
+        assertEquals(List.of("A1"), handler.published);
+    }
+
+    @Test
     public void publishesInGenerationOrderFromASingleThread() throws Exception {
         dispatcher = new SequentialGroupDispatcher(group, handler, 100);
 

@@ -35,6 +35,7 @@ const group: Group = {
   threads: 4,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   expanded: true,
   enabled: true,
   flows: [flow('f1', 'Temperature'), flow('f2', 'Humidity')],
@@ -147,5 +148,30 @@ describe('GroupWorkspace', () => {
     render(<GroupWorkspace group={group} />);
     expect(screen.queryByText('LOCKED')).not.toBeInTheDocument();
     expect(screen.getByText('RUNNING')).toBeInTheDocument();
+  });
+
+  it('sends a whole start delay when the field loses focus', () => {
+    render(<GroupWorkspace group={group} />);
+    const input = screen.getByLabelText('Start Delay (ticks)');
+    expect(input).toHaveValue(0);
+
+    fireEvent.change(input, { target: { value: '5' } });
+    fireEvent.blur(input);
+
+    expect(actions.updateGroupConfig).toHaveBeenCalledWith('g1', { startDelayTicks: 5 }, 'Sensors');
+  });
+
+  it('does not send a negative or decimal start delay', () => {
+    render(<GroupWorkspace group={{ ...group, startDelayTicks: 3 }} />);
+    const input = screen.getByLabelText('Start Delay (ticks)');
+
+    for (const value of ['-1', '1.5', '']) {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.blur(input);
+    }
+
+    expect(actions.updateGroupConfig).not.toHaveBeenCalled();
+    expect(screen.getByText('Enter a whole number of ticks, 0 or more.')).toBeInTheDocument();
   });
 });

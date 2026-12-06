@@ -22,6 +22,8 @@ This guide covers GenSynth **0.6.0**. For a quick overview, see the [README](REA
 5. [Groups](#groups)
 6. [Flows](#flows)
 7. [Connectors](#connectors)
+   - [Outputs](#outputs) · [File Output](#file-output-built-in) ·
+     [Live monitor](#live-monitor) · [RabbitMQ](#rabbitmq-connector-built-in)
 8. [Simulation clock and settings](#simulation-clock-and-settings)
 9. [Variables](#variables)
    - [Creating a variable](#creating-a-variable) · [Scopes](#scopes) ·
@@ -110,9 +112,13 @@ Versions before 0.5.2 do not have this feature: install 0.5.2 by hand once.
 |---|---|---|
 | Plugins, autosave, embedded browser and downloaded updates | Windows: `%LOCALAPPDATA%\GenSynth`<br>Linux: `~/.local/share/gensynth`<br>macOS: `~/Library/Application Support/GenSynth` | `core/` |
 | Generated files (`OUTPUT_FILES_<date>`) | `~/GenSynth` in your user folder (on Windows, `C:\Users\<you>\GenSynth`) | `core/` |
+| Logs (`desktop.log` for the window, `cli.log` for the command line) | `logs` inside the data folder (first row) | `core/logs` |
 
 You can choose another folder for the generated files in **Settings → Save & Storage → Output
 folder** (see [Settings](#settings)). Uninstalling GenSynth does not delete these folders.
+
+`desktop.log` holds the log of the last time the window was open, and `desktop.previous.log` the
+one of the time before. Attach them when you report a problem.
 
 ### Connectors included
 
@@ -127,10 +133,11 @@ GenSynth includes two connectors, ready to use after installing: **File Output**
 | Concept | What it is |
 |---|---|
 | **Group** | A set of flows that start and stop together and share an output mode (parallel or sequential). Think of it as a site or a fleet. |
-| **Flow** | One stream of messages: a message format (template), a pace (*Every N ticks*) and a destination (connector). Think of it as one device. |
+| **Flow** | One stream of messages: a message format (template), a pace (*Every N ticks*) and the output it sends to. Think of it as one device. |
+| **Output** | Where flows send their messages: a connector with its settings (a file, a RabbitMQ queue…). Every flow sends to one; several flows can send to the same output. |
 | **Variable** | A value generator (number, text, list item, boolean, date/time or position) that you insert in a template with `{{name}}`. |
 | **Template** | The text of each message (JSON, XML, CSV or plain text) with `{{…}}` placeholders. |
-| **Connector** | Where messages go: a file, RabbitMQ, or another destination added with a plugin. |
+| **Connector** | The kind of destination of an output: a file, RabbitMQ, or another one added with a plugin. |
 | **Tick** | The global clock of the simulation. On every tick, each flow that is due generates one message. |
 
 ---
@@ -143,10 +150,10 @@ GenSynth includes two connectors, ready to use after installing: **File Output**
 |---|---|
 | **Top bar** | Project name (a `*` means unsaved changes), status (**RUNNING** / **STOPPED**), **START** / **STOP**, **New**, **Load**, **Save**, **Save as**, **Connectors (N)** (catalog), **+** (import a plugin), **Feedback**, the version and the ⚙ **Settings** button. |
 | **Resource bar** | Live metrics, see below. |
-| **Left panel – GROUPS & FLOWS** | Your groups and the flows inside them. **+ ADD** opens a menu with **Add Group** and **Add Flow**. Each flow shows its live **msg/s**, **sent** (messages delivered), **fails** (messages that could not be generated or sent) and, when above 0, **dropped** in amber (messages lost on purpose by [event loss](#event-loss)), plus chips with the variables its template uses. A locked group shows a lock icon. The footer shows how many groups are running (locked groups never count) and how many are locked. |
-| **Center** | The editor of the selected group, flow or variable, with a breadcrumb at the top. |
+| **Left panel – GROUPS & FLOWS** | Your groups and the flows inside them. **+ ADD** opens a menu with **Add Group** and **Add Flow**. Each flow shows its live **msg/s**, **sent** (messages delivered), **fails** (messages that could not be generated or sent) and, when above 0, **dropped** in amber (messages lost on purpose by [event loss](#event-loss)), plus chips with the variables its template uses. A locked group shows a lock icon. The footer shows how many groups are running (locked groups never count) and how many are locked. Below the groups, **OUTPUTS** lists every [output](#outputs) of the project. |
+| **Center** | The editor of the selected group, flow, output or variable, with a breadcrumb at the top. |
 | **Right panel – VARIABLES** | The variables, split in **LOCAL**, **GROUP** and **GLOBAL** tabs. **+ ADD** creates a variable; the **→** button on a variable inserts it in the template you are editing. |
-| **Bottom panel** | **Logs**, **Statistics** and **Preview** of the generated messages. |
+| **Bottom panel** | **Logs**, **Statistics** and **Live** (the last messages of a flow). It starts minimised: click one of its tabs, or the arrow at its right, to open it, and the arrow again to minimise it. |
 
 Both side panels can be collapsed and resized by dragging their inner edge.
 
@@ -173,8 +180,10 @@ It takes about five minutes.
    ![Create group dialog](docs-assets/user-guide/03-create-group-dialog.png)
 
 2. **Add a flow.** Click **+ add flow** under the group (or **+ ADD → Add Flow**). Name it
-   `Station 1`, keep **Every N ticks** = `1` and choose the connector **File Output**. Click
-   **Create flow**.
+   `Station 1` and keep **Every N ticks** = `1`. As the project has no outputs yet, **Output** is
+   **+ New output** with the connector **File Output**: type `weather` as **Output name** (when
+   empty, the output takes the name of the flow) and click **Create flow**. The output appears
+   under **OUTPUTS** in the left panel.
 
    ![Create flow dialog](docs-assets/user-guide/05-create-flow-dialog.png)
 
@@ -218,21 +227,23 @@ It takes about five minutes.
 5. **Clone the station.** In the left panel open the **⋮** menu of *Station 1* (or the clone
    icon) and choose **Clone flow**. Set **Number of clones** = `2` and **Naming Pattern** =
    `Station ${index+1}`. The live preview shows *Station 2* and *Station 3*. Each clone gets a copy
-   of the template, the connector settings and the LOCAL variables, so each station has its own
-   generators.
+   of the template and the LOCAL variables, so each station has its own generators, and sends to
+   the same output, `weather`.
 
    ![Clone dialog](docs-assets/user-guide/09-clone-dialog.png)
 
 6. **Start.** Click **START** in the top bar. The flows show `1.0 msg/s` and the **sent** counter
    grows.
 
-7. **Watch the data.** Open **Preview** in the bottom panel to see the template and the last
-   message of a flow, or **Logs** to see every flow (filter with **only data**).
+7. **Watch the data.** Click the output `weather` under **OUTPUTS** and open its **Live** tab to
+   see what the three stations send, as it happens (see [Live monitor](#live-monitor)). The bottom
+   panel, minimised at first, has the **Live** tab of one flow and the **Logs** of every flow
+   (filter with **only data**): click a tab to open it.
 
-8. **Stop and find the files.** Click **STOP**. The messages are in
-   `~/GenSynth/OUTPUT_FILES_<date>/Weather_network/Station_1.json` (one file per station, a JSON
-   array because the message format is JSON); on
-   Windows, `~` is your user folder, `C:\Users\<you>`. The **Session folder** line at the top of
+8. **Stop and find the file.** Click **STOP**. The messages of the three stations are in one
+   file, `~/GenSynth/OUTPUT_FILES_<date>/weather_<date>.json` (a JSON array because the message
+   format is JSON); on Windows, `~` is your user folder, `C:\Users\<you>`. To get one file per
+   station, give each station an output of its own (see [Outputs](#outputs)). The **Session folder** line at the top of
    **Logs** shows the exact folder from the moment you click START, and keeps it after STOP:
    **Copy** copies the path and **Open** shows the folder in your file explorer. To write the
    files somewhere else, change **Settings → Save & Storage → Output folder**.
@@ -250,10 +261,10 @@ It takes about five minutes.
    docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
    ```
 
-2. **Point the flows to RabbitMQ.** The RabbitMQ connector is included in GenSynth: there is
-   nothing to install. Select *Station 1* in the left panel. In the flow settings, in
-   the centre of the window (above **Message Format**), change **Connector** to **RabbitMQ**. The
-   form asks for the broker (**Host**, **Port**, **Username**, **Password**) and the **Queue** the
+2. **Point the output to RabbitMQ.** The RabbitMQ connector is included in GenSynth: there is
+   nothing to install. Click the output `weather` under **OUTPUTS** in the left panel (or
+   **Edit output ›** in a station) and change its **Connector** to **RabbitMQ**: the three stations
+   send to it, so they all change at once. The form asks for the broker (**Host**, **Port**, **Username**, **Password**) and the **Queue** the
    messages go to. For a local broker the defaults (`localhost`, `5672`, `guest`, `guest`) already
    work, so only one field needs a value:
 
@@ -263,8 +274,7 @@ It takes about five minutes.
 
    GenSynth creates the queue (durable) if it does not exist and sends every message straight to
    it, so messages are kept until your consumer reads them. To send through an exchange instead,
-   open **Advanced options** (see [RabbitMQ connector](#rabbitmq-connector-built-in)). Tip:
-   configure *Station 1* first and then clone it; clones copy the connector settings.
+   open **Advanced options** (see [RabbitMQ connector](#rabbitmq-connector-built-in)).
 3. **Start** and open the management UI at <http://localhost:15672> (user `guest`, password
    `guest`). In **Queues → weather-readings → Get messages** you can see the JSON of each reading.
 
@@ -299,9 +309,10 @@ Click a group to open its workspace:
 |---|---|
 | Status badge | **RUNNING**, **STOPPED** or **PAUSED**. |
 | **THROUGHPUT** / **FLOWS** / **ERRORS** | Messages per second of the whole group, number of flows, and flows currently in error. |
-| **Group Name** | Name of the group. It is also the sub-folder used by File Output. |
+| **Group Name** | Name of the group. |
 | **Output Mode** | **Parallel** (default) or **Sequential**, see below. Applies the next time the group starts. |
 | **Sequential Order** | Only for sequential groups: **Flow order**, **Random** or **First generated**, see below. Applies the next time the group starts. |
+| **Start Delay (ticks)** | Ticks the group waits after **START** before sending its first messages: with 5, a group started on tick 1 sends for the first time on tick 6, and its *Every N ticks* and event loss count from that tick. 0 (default) sends on the first tick. It is waited when the group starts, not when it resumes after **PAUSE**. Applies the next time the group starts. |
 | **Description** | Free text for your own notes. |
 | **Flows in this group** | Click a flow to open it. The number on the left is its position; the ↑ / ↓ arrows move it. The order is also the order of the flows in the left panel and, with **Flow order**, the order in which a sequential group sends. It applies at once, even while the group runs. |
 | **Discard** / **Delete** | Revert the unsaved changes of the group / delete it with all its flows. |
@@ -321,6 +332,23 @@ Click a group to open its workspace:
 | **Random** | In a new random order on every tick. | Rules that must not depend on which device reports first. |
 | **First generated** | As soon as each one is ready: the flows generate at the same time and the fastest one is sent first. A flow still generating when its next tick arrives skips that tick. | Arrival order driven by generation time, like real devices. `{{n}}` may then arrive out of order. |
 
+### How the groups run together
+
+**Settings → Simulation → Groups run** decides how the groups relate to each other on each tick
+(saved with the project, applied at once, even while the simulation runs):
+
+| Groups run | Behaviour |
+|---|---|
+| **Parallel** (default) | Every group sends on its own, without waiting for the others, as before 0.6.2. |
+| **Sequential** | On each tick the groups send one after another, in the order of the group list: a group starts the messages of a tick only once every message of the group above it for that tick has been sent (or dropped by event loss, or failed). Inside each group its **Output Mode** still applies: a Parallel group sends its flows at once, a Sequential one in its **Sequential Order**. |
+
+Change the order of the groups with **Move up** / **Move down** in the [group menu](#group-menu-)
+(it is saved with the project). With **Groups run: Sequential**, a slow group delays the groups
+below it: if more than 16 ticks are waiting, the next tick is skipped for every flow (the log
+warns, as with a slow flow). Combine it with the **Start Delay** of each group to make one group
+begin some ticks after another, for example a group of alarms that starts 10 ticks after the
+sensors.
+
 ### Group menu (⋮)
 
 | Action | What it does |
@@ -328,6 +356,7 @@ Click a group to open its workspace:
 | **Lock group** / **Unlock group** | Lock disables every flow of the group: while the simulation runs, they stop generating messages, and the group workspace shows a **LOCKED** badge instead of its run status. A group locked when you click **START** does not open its connectors, so it creates no output file. Unlock enables the flows again, even while the simulation runs. Useful to silence a site without deleting it. |
 | **Clone group** | Creates copies of the group with all its flows (same flow names and settings, event loss included), their LOCAL variables and the GROUP variables. The group names follow a [naming pattern](#naming-patterns). |
 | **Repeater** | Creates several new flows at once in this group, see below. |
+| **Move up** / **Move down** | Changes the position of the group in the list, which is the order in which the groups send when **Groups run** is **Sequential** (see [How the groups run together](#how-the-groups-run-together)). Applies at once. |
 | **Delete group** | Deletes the group and its flows (also available with right-click). |
 
 ### Repeater
@@ -335,12 +364,13 @@ Click a group to open its workspace:
 <img src="docs-assets/user-guide/06-create-flow-repeater.png" alt="Repeater" width="320">
 
 The Repeater is the **Add flow** dialog with a quantity: it creates **Number of flows** flows
-named with a **Naming Pattern** from a **Base name**, all with the same **Every N ticks** and
-connector settings. The new flows start with an empty template (`{}`) and no variables.
+named with a **Naming Pattern** from a **Base name**, all with the same **Every N ticks** and the
+same **Output** (with **+ New output**, one output is created for all of them, named after the
+**Base name** unless you type another **Output name**). The new flows start with an empty template
+(`{}`) and no variables.
 
 > **Tip:** to create many identical devices, it is usually faster to configure one flow
-> completely (template, connector, LOCAL variables) and then use **Clone flow**, which copies
-> everything.
+> completely (template, LOCAL variables) and then use **Clone flow**, which copies everything.
 
 ### Naming patterns
 
@@ -373,9 +403,10 @@ Use **+ add flow** under a group, **+ ADD → Add Flow** or the Repeater.
 | **Group** | Group of the flow (only shown when no group is selected). | — |
 | **Name** | Name of the flow; available in templates as `{{flow.name}}`. It must be unique in its group (spaces at the ends and case are ignored): a duplicate is reported and the flow cannot be created. The same name can be used in another group. | Required |
 | **Every N ticks** | The flow sends one message every N ticks of the global clock. | 1 (whole number ≥ 1) |
-| **Connector** | Destination of the messages. Its fields appear below it. | Required |
+| **Output** | Where the flow sends its messages: one of the [outputs](#outputs) of the project, or **+ New output**, which creates one with the flow: its **Output name** (when empty, the name of the flow), its **Connector** and the connector fields. | The first output; **+ New output** with **File Output** when there is none |
 
-The flow cannot be created until every required connector field (marked with **\***) is valid.
+With **+ New output**, the flow cannot be created until every required connector field (marked
+with **\***) is valid and the output name is not used by another output.
 
 ### The flow workspace
 
@@ -383,21 +414,22 @@ The flow cannot be created until every required connector field (marked with **\
 
 - **Header:** name, connection status (**CONNECTED**, **DISCONNECTED**, **ERROR**, **WARNING**),
   live msg/s, the last error message if any, **Discard** and **Delete**.
-- **Technical Configuration:** **Flow Name**, **Every N ticks**, **Connector**, **Version** (when
-  several versions of a plugin are installed), a line with the plugin id, its plugin API version
-  and its health, the connector fields and the **EVENT LOSS** section (see
-  [Event loss](#event-loss)).
+- **Technical Configuration:** **Flow Name**, **Every N ticks**, **OUTPUT** (the output the flow
+  sends to and **Edit output ›**, which opens it; **+ New output…** in the list creates one
+  without leaving the flow; see [Outputs](#outputs)) and the **EVENT LOSS** section (see [Event loss](#event-loss)). The connector
+  and its fields belong to the output, so they are changed in the output.
 - **Message Format:** the template editor, with the **JSON / XML / CSV / PLAIN** buttons. The
   format also sets the extension of the [File Output](#file-output-built-in) file.
 
 In the left panel, the **⋮** menu of a flow offers **Lock flow** / **Unlock flow**, **Clone flow**
-(copies the template, the connector settings, *Every N ticks*, the event loss and the LOCAL
-variables) and **Delete flow**. A locked flow generates nothing and opens no connector, so it
-never takes the output file of another flow; unlocking it while the simulation runs makes it start
-sending.
+(copies the template, *Every N ticks*, the event loss and the LOCAL variables; the clone sends to
+the same output) and **Delete flow** (its output stays, even if no other flow uses it). A locked
+flow generates nothing and opens no connector; unlocking it while the simulation runs makes it
+start sending.
 
 Changes to the template, to *Every N ticks* and to the event loss of a running flow apply live.
-Changes to the connector or its fields take effect the next time you click **START**.
+Choosing another output, or changing the connector or the fields of an output, takes effect the
+next time you click **START**.
 
 ### Writing the template
 
@@ -436,7 +468,7 @@ Rules worth remembering:
   by a formula or a conditional rule of another variable, all of them see the same value in that
   message. The next message gets a new value.
 - A placeholder whose variable cannot be found is left in the message unchanged (e.g.
-  `{{tempreature}}`), which makes typos easy to spot in the Preview.
+  `{{tempreature}}`), which makes typos easy to spot in the Live tab.
 - Values are inserted as plain text, without quotes. In JSON, put text, dates and list items
   between quotes (`"{{condition}}"`) and leave numbers, booleans and UNIX timestamps without them.
 
@@ -462,7 +494,7 @@ Points and **Fixed Subset** lists follow the format of the template:
 - **CSV**: in one quoted cell (`"{""x"": 12.5, ""y"": 40.1}"`), so its commas do not split the
   row. Use the sub-properties (`{{local.puntito.x}}`) for one column per coordinate.
 
-The DATA logs and the Preview show messages with their line breaks.
+The DATA logs and the Live tab show messages with their line breaks.
 
 **Sub-properties by type** (names are case-insensitive)
 
@@ -556,7 +588,11 @@ Good to know:
 - The **dropped** counter is kept on pause and on stop, and resets when the group starts again from
   stopped, like the other counters.
 
-### Preview, logs and statistics
+### Live messages, logs and statistics
+
+The bottom panel starts minimised, showing only its tabs: click **Logs**, **Statistics** or
+**Live** to open it on that tab, and the arrow at its right to minimise it again. Drag its top
+edge to change its height.
 
 ![Logs](docs-assets/user-guide/32-bottom-logs.png)
 
@@ -576,12 +612,15 @@ Good to know:
   not running), **ACTIVE FLOWS**, **AVG LATENCY** (time the connector takes to confirm a message)
   and the throughput by technology.
 
-![Preview](docs-assets/user-guide/34-bottom-preview.png)
+![Live](docs-assets/user-guide/34-bottom-live.png)
 
-- **Preview:** choose a **Flow** to see its **Template** next to the **Last Payload** it sent. The
-  last message stays visible after the simulation stops. **Capture** keeps the message on screen
-  (**Captured Payload**) to read it in detail while new ones arrive; **Live** goes back to the
-  last message. Each flow keeps its own capture.
+- **Live:** choose a **Flow** to see its **Template** next to the **last messages** it sent, newest
+  first, each with its time and result (**sent**, **dropped** or **failed**, with the reason). It
+  works the same for every connector, and the messages stay after the simulation stops. For a File
+  Output it also shows the file, its size and an **Open file** button. **Pause** freezes the list
+  to read it while new messages arrive (**Resume** catches up) and **Clear** empties it. It also
+  shows *→ name* of the output of the flow and **Whole output ›**, which opens the monitor of the
+  whole output, with the messages of all its flows (see [Live monitor](#live-monitor)).
 
 **Counters:** a message is **sent** when the connector confirms it (for RabbitMQ, when the broker
 acknowledges it); it is a **fail** when it cannot be generated (for example an invalid variable)
@@ -593,25 +632,76 @@ dropped or still pending: generated = sent + fails + dropped + pending.
 
 ## Connectors
 
-The connector of a flow decides where its messages go. Each connector shows its own fields; hover
-the **ⓘ** icon next to a field to see what it means. Fields marked with **\*** are required, and a
-flow cannot be created until they are filled in. Password fields have an eye icon to show the
-value, and folder fields a **Browse** button.
+The connector of an [output](#outputs) decides where the messages of its flows go. Each connector
+shows its own fields; hover the **ⓘ** icon next to a field to see what it means. Fields marked with
+**\*** are required, and an output cannot be created until they are filled in. Password fields
+have an eye icon to show the value, and folder fields a **Browse** button.
 
 A message only counts as **sent** when the connector confirms that it was delivered; otherwise it
 counts as a **fail**.
 
+### Outputs
+
+An **output** is a destination (a file, a RabbitMQ queue…) with its connector and settings, set up
+once in the project. Every flow sends to one output; when several flows, from one group or from
+several, send to the same output, they share it: it is the way to collect the messages of many
+flows in one file or one queue, and to change their destination in one place.
+
+- **Create an output** in the left panel, under **OUTPUTS**, with **+** (or **+ add output**): give
+  it a **Name**, choose a **Connector** and fill in its fields. Names are unique (case is ignored).
+  You can also create one while creating a flow, with **Output → + New output**.
+- **Choose the output of a flow** when you create it, or later in its **OUTPUT** field
+  (**+ New output…** there creates one without leaving the flow).
+- **START.** The flows of an output send through one connection: a File Output output writes one
+  file and a RabbitMQ output uses one connection to the broker.
+
+![Output](docs-assets/user-guide/60-shared-output.png)
+
+**OUTPUTS** lists every output with its connector, its name (with `*` when it has unsaved changes),
+a dot while it is sending and the number of flows that use it. Click an output to open it:
+**Settings** has its name, connector and fields, and the flows that use it (click one to open it);
+**Live** is its [live monitor](#live-monitor). In the groups tree, each flow shows *→ name* of its
+output.
+
+Good to know:
+
+- A File Output output writes one file named after its **File name**, or after the output when
+  empty, straight in the output directory: for example
+  `~/GenSynth/OUTPUT_FILES_<date>/readings_2026-11-30_21-05-12.json`. It is opened once for all its
+  flows and closed when the last one stops, so a JSON file is still one array and an XML file one
+  `<dataset>`.
+- The flows of a File Output output need the same **Message Format**: otherwise **START** refuses
+  them with *The flows of output 'readings' use different Message Formats (A: JSON, B: CSV)*. The
+  output and its flows show this warning before you start. A RabbitMQ queue takes messages of any
+  format.
+- **Clone flow**, **Clone group** and the Repeater keep the output: the new flows send to the same
+  output as the original. To give a flow its own file or queue, choose another output in it.
+- Deleting a flow keeps its output. An output that flows use cannot be deleted: **Delete** says
+  which flows use it; point them to another output first.
+- Changes to the output settings take effect on the next **START**.
+- Outputs are saved in the project (and in exported projects); **Discard** works on them as on
+  groups and flows.
+- **Projects saved before 0.6.2** have no outputs: when you open one, each flow gets an output of
+  its own with the connector and settings it had, named after the flow (or *Group - Flow* when
+  that name is taken), so it keeps writing its own file or sending to its own queue. Files no
+  longer go into a sub-folder of their group: when two of those outputs would write the same file,
+  the second gets the **File name** *Group - file name*. Save the project to keep its outputs.
+- Order of the lines: the flows of a **Parallel** group write in the order their messages are
+  ready, so the lines of one tick may come in any order; a **Sequential** group writes them in its
+  **Sequential Order**; with **Groups run: Sequential** the lines of one group come before those of
+  the next one on each tick (see [How the groups run together](#how-the-groups-run-together)).
+
 ### File Output (built in)
 
-GenSynth includes two connectors, always available: this one, which writes the messages of each flow
-to a file, and [RabbitMQ](#rabbitmq-connector-built-in).
+GenSynth includes two connectors, always available: this one, which writes the messages of the
+flows of an output to a file, and [RabbitMQ](#rabbitmq-connector-built-in).
 
 | Field | What it does | Default |
 |---|---|---|
-| **Output directory** | Optional. When empty, files go to the folder of the current session, `OUTPUT_FILES_<date>/`, inside the **Output folder** of [Settings](#settings) (see [Where GenSynth keeps its files](#where-gensynth-keeps-its-files)). A sub-folder with the group name is always added. | Session folder |
-| **File name** | Optional. When empty, the flow name is used. The extension is added automatically. | Flow name |
+| **Output directory** | Optional. When empty, files go to the folder of the current session, `OUTPUT_FILES_<date>/`, inside the **Output folder** of [Settings](#settings) (see [Where GenSynth keeps its files](#where-gensynth-keeps-its-files)). | Session folder |
+| **File name** | Optional. When empty, the name of the output is used. The date and time the file is created and the extension are added automatically. | Output name |
 
-The file follows the **Message Format** of the flow (the highlighted button above the editor):
+The file follows the **Message Format** of its flows (the highlighted button above the editor):
 
 | Message Format | File |
 |---|---|
@@ -620,24 +710,44 @@ The file follows the **Message Format** of the flow (the highlighted button abov
 | **CSV** | `.csv`: one message per line |
 | **PLAIN** | `.txt`: one message per line |
 
-For example, with PLAIN a flow *Sensor 1* in group *Plant A* writes to
-`~/GenSynth/OUTPUT_FILES_<date>/Plant_A/Sensor_1.txt` (characters other than letters, digits, `.`,
-`_` and `-` become `_`).
+For example, with PLAIN an output *Sensor 1* started on 30 November 2026 at 21:05:12 writes to
+`~/GenSynth/OUTPUT_FILES_<date>/Sensor_1_2026-11-30_21-05-12.txt` (characters other than letters,
+digits, `.`, `_` and `-` become `_`).
 
 Good to know:
 
-- Every **START** creates a new session folder, so each run has its own files.
-- Two flows cannot write to the same file at once. Names that turn into the same file name
-  (*Sensor 1* and *Sensor_1*), two flows with the same **File name**, or groups that map to the
-  same folder (*Plant A* and *Plant_A*) make the second flow fail to start with *File "…" is
-  already used by another flow*; give it a different name or **File name**.
-- With JSON the `[` … `]` is closed when you click **STOP**. If you set an **Output directory**, a
-  new run appends a second array to the same file; use PLAIN text if you want a file you can keep
-  appending to.
+- Every run writes **new files**: the name carries the date and time the file was created, so
+  starting again (a group, or the whole simulation) never adds to the file of an earlier run,
+  even with a fixed **Output directory**. Two files created in the same second get `_2`, `_3`…
+  Every **START** of the whole simulation also creates a new session folder.
+- Two outputs cannot write to the same file at once (to write one file from several flows, make
+  them send to the same output). Output names that turn into the same file name (*Sensor 1* and
+  *Sensor_1*), or two outputs with the same **File name** in the same folder, make the flows of
+  the second output fail to start with *File "…" is already used by another output*; give it a
+  different name or **File name**.
+- With JSON the `[` … `]` is closed when you click **STOP**.
 - CSV writes each message as one line and adds no header: write the header yourself if your tool
-  needs one.
-- The file format is set when the flow starts: after changing the Message Format of a running
+  needs one. All the lines of a CSV file need the same number of columns: a message with other
+  columns is not written and counts as a **fail** (*Message not written: it has 2 CSV columns, but
+  the file … has 3*).
+- The file format is set when the output starts: after changing the Message Format of a running
   flow, stop and start its group to write the new kind of file.
+
+### Live monitor
+
+![Live monitor](docs-assets/user-guide/61-live-monitor.png)
+
+The **Live** tab of an output shows what GenSynth sends there, as it happens: one row per
+message with its time, tick, flow, result (**sent**, **dropped** or **failed**, with the reason)
+and the message, newest first. The top line shows **LIVE** with the messages per second (or
+**PAUSED**) and the totals; with several flows you can filter by flow. **Pause**, **Resume** and
+**Clear** work as in the [Live tab](#live-messages-logs-and-statistics) of the bottom panel, and
+for a File Output the file, its size and **Open file** appear at the top (on a computer without a
+graphical desktop GenSynth says where the file is instead).
+
+The monitor shows what GenSynth sent, the same for every connector; it does not read anything
+back from the file or the queue. It keeps the last 200 messages of each flow, and a message longer
+than 2000 characters is cut.
 
 ### Connector catalog
 
@@ -713,6 +823,13 @@ Good to know:
   device ID in the message with `{{flow.name}}`.
 - Before 0.6.0 the queue was optional and the exchange required. A project that only set an
   exchange and a routing key now asks for a **Queue**: the flow shows the error when you open it.
+- **Several flows can send to the same queue.** The simplest way is to make them send to the same
+  RabbitMQ [output](#outputs): the queue is set once and all its flows send through one
+  connection. Two outputs can also give the same **Queue** (and the same exchange settings, if
+  any); then each output opens its own connection. Either way the broker keeps every message in
+  the queue and stopping one flow does not affect the others. Give them the same **Message
+  Format** so the consumer receives one kind of message. The messages of one tick arrive in the
+  order explained for [outputs](#outputs).
 
 ---
 
@@ -753,6 +870,7 @@ this device* or *Saved with the project*.
 | | **Output folder** | Where every **START** creates its `OUTPUT_FILES_<date>` folder. Type a full path or click **Browse**; **Default** goes back to the default folder. It must be a folder you can write in; the change applies from the next START. The **Output directory** of a File Output flow overrides it. | `~/GenSynth` |
 | **Simulation** (project) | **Tick mode** | **Fixed period** or **As Fast As You Can**. | Fixed period |
 | | Period value and unit | Length of a tick. | 1 Seconds |
+| | **Groups run** | **Parallel** or **Sequential**, see [How the groups run together](#how-the-groups-run-together). | Parallel |
 | **About & Updates** (device) | **Check now** | Checks whether a newer version exists; if it does, offers **Update now** and **Release notes** (see [Updating](#updating)). Only in the installed desktop app. | — |
 | | **Check for updates at startup** | Shows a notice when a new version is published. It never installs by itself. | On |
 
@@ -1597,7 +1715,9 @@ Clone the whole group to replicate a site with all its devices.
   to edit and save. If GenSynth is already open, the project opens in that window, asking first
   if there are unsaved changes.
 - A `*` next to the project name (and next to a group, flow or variable) means there are unsaved
-  changes; GenSynth asks before closing or opening another project.
+  changes; GenSynth asks before closing or opening another project. Closing the window with
+  unsaved changes shows **Close GenSynth**: **Save & Continue** saves and closes, **Discard
+  Changes** closes without saving and **Cancel** keeps the window open.
 - **Discard** (or `Ctrl + Z`) reverts the selected item to its last saved state.
 - **Auto-save** can be enabled in **Settings → Save & Storage**: it saves the open file every N
   seconds while there are changes.
@@ -1611,15 +1731,15 @@ The `gensynth` command runs `.gsynth` projects from a terminal, without opening 
 
 ```text
 $ gensynth
-GenSynth 0.6.0 command line. Type 'help' for the list of commands.
+GenSynth 0.6.2 command line. Type 'help' for the list of commands.
 gensynth> see plant.gsynth
 plant.gsynth
 +-- Tick: every 250 ms
 `-- Group "Sensors" (parallel, 2 flows)
-    +-- Flow "Temperature" -> File Output 1.0.0, every tick
+    +-- Flow "Temperature" -> output "readings" (File Output 1.0.0), every tick
     |   +-- temperature (local, numeric, SINUSOIDAL)
     |   `-- device (global, list, SEQUENTIAL)
-    `-- Flow "Humidity" -> RabbitMQ 1.0.0, every 2 ticks
+    `-- Flow "Humidity" -> output "queue" (RabbitMQ 1.0.0), every 2 ticks
         `-- humidity (local, numeric, RANDOM)
 No problems found: it can start.
 gensynth> start plant.gsynth
@@ -1639,11 +1759,12 @@ Bye.
 |---|---|
 | `start <file.gsynth>` / `start <id>` | Starts every group of the project. Relative paths start at the current folder; `~` is your user folder; quote paths with spaces. With the id of a stopped simulation, starts that file again. |
 | `edit <file.gsynth>` / `edit new` | Opens the project, or a new one, in the GenSynth window to edit it (see below). Not in the [CLI edition](#cli-edition). |
-| `see <file.gsynth>` | Shows what a project contains without running it: the tick, the groups, their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. |
+| `see <file.gsynth>` | Shows what a project contains without running it: the tick (and *Groups run: sequential* when the groups run one after another), the groups (with their start delay, if any), their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. |
 | `stop <id>` / `stop all` | Stops that simulation, or every running one, and closes its connectors. |
 | `tick <id> [value]` / `tick all [value]` | Without a value, shows the tick of the simulation and the ticks it makes per second. With a value, changes it while it runs, to speed it up or slow it down: `500ms`, `2s`, `1m` (from 1 ms up to 24 hours) or `fast` (as fast as possible). The project file is not changed. |
 | `metrics [id]` / `metrics all` | Shows live figures, refreshed every second: without id, one line with the totals of the running simulations and the CPU and memory of the command line; with an id, that simulation (time, messages per second, sent, errors and tick); with `all`, one line per simulation and the totals below. Press any key to go back to the prompt. |
 | `list` | Shows the simulations of the session with their status, time, messages per second, messages and errors. |
+| `output` / `output <folder>` / `output default` | Without a folder, shows where the next simulations write their files. With a folder (relative to the current folder, `~` or a full path; created if missing), changes it; `default` goes back to the default folder. It is the same setting as **Settings → Save & Storage → Output folder** of the window, so it is kept for the next sessions and used by the window the next time it opens. Running simulations keep their folder. |
 | `plugins` | Lists the connectors: id, name, version and whether it is **included** in GenSynth or **imported**. |
 | `plugins add <file.jar>` | Imports a connector plugin, as **Import plugin** does in the window: it runs the same checks, shows the plugin (name, version, id and settings) and its warnings, and asks `Install …? [y/N]`. Running simulations are stopped first (it says so before asking), and the next `start` can use the plugin without restarting. |
 | `plugins remove <id>` | Removes an imported plugin, after asking. The included connectors (File Output, RabbitMQ) cannot be removed. |
@@ -1661,7 +1782,7 @@ Press **Tab** to complete what you are typing, as in any terminal:
   the closest command); after `stop`, `tick` or `metrics`, it offers the ids with their file
   names (and `all` where it is accepted); after `start`, also the ids of the stopped simulations;
   after `tick <id>`, `fast`; after `plugins`, `add` and `remove`, then the files (`.jar` in
-  green) or the ids of the imported plugins.
+  green) or the ids of the imported plugins; after `output`, the folders and `default`.
 - The up and down arrows bring back the commands of the session and `Ctrl + C` clears the line
   you are typing.
 
@@ -1696,9 +1817,9 @@ A file that is not valid JSON is reported with the line and column where it brea
   the next time you open `gensynth`.
 - Several projects can run at once, each with its own output folder
   (`OUTPUT_FILES_<date>_sim<id>`), which `start` shows. It is created in the output folder chosen
-  in the application (**Settings → Save & Storage → Output folder**), or in the default one when
-  none was chosen or it cannot be written (`start` then shows a warning). The same file cannot run
-  twice at the same time.
+  with `output` or in the application (**Settings → Save & Storage → Output folder**), or in the
+  default one when none was chosen or it cannot be written (`start` then shows a warning). The
+  same file cannot run twice at the same time.
 - The command line works in any terminal, including the text console of a server: it prints only
   plain characters and uses the 8 standard colors, which turn off on terminals without colors.
   Set the `NO_COLOR` environment variable to turn them off yourself (Tab still works). With the
@@ -1802,6 +1923,7 @@ more detail. It only takes a couple of minutes, and it helps to improve the tool
 |---|---|
 | After updating on Fedora or openSUSE, GenSynth is no longer in the applications menu | GenSynth is still installed (`/opt/gensynth`): the update script of 0.6.0 and earlier removed its menu entry. Add it again with `sudo xdg-desktop-menu install /opt/gensynth/lib/gensynth-GenSynth.desktop && sudo xdg-mime install /opt/gensynth/lib/gensynth-GenSynth-MimeInfo.xml`, then log out and in. Later versions keep it when they update. |
 | The window shows *Something went wrong* with a **Reload** button | The interface hit an unexpected error; it is written to the log. Click **Reload**: the project stays in GenSynth, but save it first if you can. |
+| A message says *"GenSynth could not open its window and will close"* | The window could not show the embedded browser. The message gives the cause and the path of `desktop.log` (see [Where GenSynth keeps its files](#where-gensynth-keeps-its-files)): send that file when you report the problem. |
 | The first start shows *"GenSynth could not set up its embedded browser"* | The embedded browser could not be downloaded. Check your internet connection (and proxy or firewall) and click **Retry**. |
 | The logs show *Invalid connector configuration…* when starting a group | A required connector field is empty or invalid; the message says which one. |
 | A plugin is rejected as "built for the legacy plugin API" | The plugin was built for another plugin API; it must be rebuilt by its author. |
@@ -1814,11 +1936,15 @@ more detail. It only takes a couple of minutes, and it helps to improve the tool
 | RabbitMQ: *Queue is required* | Fill in **Queue** with the queue that should receive the messages. Projects made before 0.6.0 that only set an exchange need it too. |
 | RabbitMQ: *Message not routed to any queue* | With an exchange, no queue is bound to it with that routing key. Leave **Routing key** empty (the queue name is used) or bind the queue in the management UI. |
 | RabbitMQ: *PRECONDITION_FAILED – inequivalent arg* | The exchange or the queue already exists with other settings (type, durability). GenSynth declares the queue durable: match **Exchange type** / **Durable exchange**, or delete the old exchange or queue in the management UI. |
-| Values look wrong (all devices send the same value, values jump, a placeholder stays as `{{…}}`) | Check the **scope** of the variable (per-device values must be LOCAL; GROUP and GLOBAL give the same value to every flow), the name in the template (a typo leaves the placeholder unchanged) and the Preview of the flow. |
+| Values look wrong (all devices send the same value, values jump, a placeholder stays as `{{…}}`) | Check the **scope** of the variable (per-device values must be LOCAL; GROUP and GLOBAL give the same value to every flow), the name in the template (a typo leaves the placeholder unchanged) and the Live tab of the flow. |
 | START says *GROUP (or GLOBAL) variable '…' depends on '…', which is not …* | A GROUP or GLOBAL variable reads a LOCAL variable (or a GLOBAL one reads a GROUP variable) in a rule, formula, template or inherited list. Make the variable it reads GROUP or GLOBAL, or make the reading variable LOCAL. |
 | A variable sends a value that does not match its pattern | Check its **Rules** tab: while a rule matches, the override configuration is used instead. |
 | The JSON received is invalid | Text values need quotes (`"{{name}}"`); numbers with prefix, suffix or padding are text too. |
 | Saving says *You do not have permission to write in …* | The folder is read-only for your user, like the installation folder (`C:\Program Files\GenSynth`). Save the project in a folder of yours, such as *Documents*. Spaces in the path are not a problem. |
+| File Output: *File "…" is already used by another output* | Two outputs write to the same file. Give one of them another name or **File name**, or make their flows send to one [output](#outputs) to write one file together. |
+| *The flows of output '…' use different Message Formats* | The flows of a File Output output need one Message Format. Change the format of the flows listed, or send some of them to another output ([Outputs](#outputs)). |
+| *Cannot delete '…': it is used by N flows* | Point those flows to another output, then delete the output. |
+| *Connector '…' of output '…' is not installed* | The output uses a connector plugin that is not installed on this computer. Import the plugin, or change the connector of the output. |
 | I cannot find the generated files | The **Session folder** line at the top of **Logs** shows the folder of the session from the moment you click START; **Open** shows it in your file explorer. By default it is `GenSynth` in your user folder; change it in **Settings → Save & Storage → Output folder**. |
 | The terminal says `gensynth` is not found | On Windows and macOS, follow [Making `gensynth` available in the terminal](#making-gensynth-available-in-the-terminal) and open a new terminal. |
 

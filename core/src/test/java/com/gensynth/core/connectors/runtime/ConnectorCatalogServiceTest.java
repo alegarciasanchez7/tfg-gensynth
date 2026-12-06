@@ -55,7 +55,7 @@ public class ConnectorCatalogServiceTest {
             session.send("{\"a\":2}".getBytes(StandardCharsets.UTF_8), Map.of());
         }
 
-        Path file = dir.resolve("My_group").resolve("My_flow.json");
+        Path file = com.gensynth.core.TestFiles.dated(dir, "My_flow", ".json");
         assertEquals("[\n{\"a\":1},\n{\"a\":2}\n]", Files.readString(file));
     }
 
@@ -69,7 +69,7 @@ public class ConnectorCatalogServiceTest {
             // opening is enough to create the file
         }
 
-        assertEquals("[]", Files.readString(session.resolve("group").resolve("flow.json")));
+        assertEquals("[]", Files.readString(com.gensynth.core.TestFiles.dated(session, "flow", ".json")));
     }
 
     @Test

@@ -97,6 +97,8 @@ export function FlowItem({
   // The badge already shows the technology, so a "Kafka · topic" name (mock data) drops that
   // prefix; any other name, even one containing "·", is shown as typed
   const techPrefix = `${flow.technology} · `;
+  // The output the flow sends to (its connector when the output is missing)
+  const output = flow.outputId ? state?.outputs?.find((candidate) => candidate.id === flow.outputId) : undefined;
   const displayName = flow.name.startsWith(techPrefix) ? flow.name.slice(techPrefix.length) : flow.name;
 
   const handleDeleteConfirm = async () => {
@@ -148,8 +150,16 @@ export function FlowItem({
           }`}
           style={{ fontFamily: 'JetBrains Mono, monospace' }}
         >
-          {techIcon[flow.technology] ?? <Layers size={9} />}
-          <span className="ml-0.5">{flow.technology}</span>
+          {output ? (
+            <span className="block max-w-[7rem] truncate whitespace-nowrap text-cyan-600 dark:text-cyan-400" title={`Sends to the output "${output.name}"`}>
+              → {output.name}
+            </span>
+          ) : (
+            <>
+              {techIcon[flow.technology] ?? <Layers size={9} />}
+              <span className="ml-0.5">{flow.technology}</span>
+            </>
+          )}
         </span>
         <span
           className={`text-[11px] truncate ${selected ? 'text-[var(--c-tx1)]' : 'text-[var(--c-tx3)]'}`}

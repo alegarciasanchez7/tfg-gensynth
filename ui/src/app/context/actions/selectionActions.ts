@@ -10,6 +10,10 @@ export const selectFlow = (dispatch: React.Dispatch<AppAction>) => (groupId: str
   dispatch({ type: 'SET_SELECTION', payload: { type: 'flow', groupId, flowId } });
 };
 
+export const selectOutput = (dispatch: React.Dispatch<AppAction>) => (outputId: string) => {
+  dispatch({ type: 'SET_SELECTION', payload: { type: 'output', outputId } });
+};
+
 export const selectVariable = (dispatch: React.Dispatch<AppAction>, selection: Selection) => (variableId: string) => {
   dispatch({
     type: 'SET_SELECTION',

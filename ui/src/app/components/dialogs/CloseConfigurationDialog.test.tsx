@@ -78,4 +78,23 @@ describe('CloseConfigurationDialog', () => {
     fireEvent.click(screen.getByText('Cancel'));
     expect(handleCancel).toHaveBeenCalledTimes(1);
   });
+
+  it('asks before closing GenSynth with unsaved changes', () => {
+    const handleConfirm = vi.fn();
+    render(
+      <CloseConfigurationDialog
+        isOpen={true}
+        reason="quit"
+        fileName="plant.gsynth"
+        hasUnsavedChanges={true}
+        onConfirm={handleConfirm}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Close GenSynth')).toBeDefined();
+    expect(screen.getByText(/will be closed and GenSynth will close/)).toBeDefined();
+    fireEvent.click(screen.getByText('Discard Changes'));
+    expect(handleConfirm).toHaveBeenCalledWith(false);
+  });
 });

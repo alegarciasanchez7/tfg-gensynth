@@ -1,7 +1,7 @@
 import type { GroupState, FlowState } from '../../core/types';
 import type { Group, Flow } from '../../types';
 import { formatRate } from '../../core/metricsFormat';
-import { normalizeOutputMode, normalizeSequentialOrder } from '../../core/outputMode';
+import { normalizeOutputMode, normalizeSequentialOrder, normalizeStartDelay } from '../../core/outputMode';
 import { normalizeConnectionStatus, normalizeGroupStatus } from '../../core/entityStatus';
 
 /**
@@ -31,6 +31,7 @@ export function mapFlowFromCore(flow: FlowState, previousFlow?: Flow): Flow {
     template: flow.template || '{}',
     format: flow.format || 'json',
     connectorConfig: flow.connectorConfig || {},
+    outputId: flow.outputId ?? null,
     enabled: flow.enabled ?? true,
   };
 }
@@ -51,6 +52,7 @@ export function mapGroupFromCore(group: GroupState, previousGroup?: Group): Grou
     threads: group.threads || 1,
     outputMode: normalizeOutputMode(group.outputMode),
     sequentialOrder: normalizeSequentialOrder(group.sequentialOrder),
+    startDelayTicks: normalizeStartDelay(group.startDelayTicks),
     enabled: group.enabled ?? true,
     expanded: previousGroup?.expanded ?? true,
     flows: (group.flows || []).map((flow) =>
@@ -71,16 +73,22 @@ export function mapGroupsFromCore(groups: GroupState[], previousGroups: Group[] 
 }
 
 /**
- * Reorders flows like the Core: the listed flows go first, in the given order, and the others
- * keep their relative order after them. Unknown or repeated ids are ignored.
+ * Reorders items like the Core reorders flows and groups: the listed items go first, in the
+ * given order, and the others keep their relative order after them. Unknown or repeated ids are
+ * ignored.
  */
-export function reorderFlows(flows: Flow[], flowIds: string[]): Flow[] {
-  const byId = new Map(flows.map(flow => [flow.id, flow]));
-  const ordered = new Set<Flow>();
-  for (const id of flowIds) {
-    const flow = byId.get(id);
-    if (flow) ordered.add(flow);
+export function reorderById<T extends { id: string }>(items: T[], ids: string[]): T[] {
+  const byId = new Map(items.map(item => [item.id, item]));
+  const ordered = new Set<T>();
+  for (const id of ids) {
+    const item = byId.get(id);
+    if (item) ordered.add(item);
   }
-  flows.forEach(flow => ordered.add(flow));
+  items.forEach(item => ordered.add(item));
   return [...ordered];
+}
+
+/** Reorders the flows of a group (see {@link reorderById}). */
+export function reorderFlows(flows: Flow[], flowIds: string[]): Flow[] {
+  return reorderById(flows, flowIds);
 }

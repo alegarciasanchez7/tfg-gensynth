@@ -288,8 +288,57 @@ export interface Flow {
   format?: MessageFormat;
   connectorConfig?: Record<string, unknown>;
   connectorVersion?: string;
+  /**
+   * Output the flow sends to (its connector and settings). Every flow has one; projects saved
+   * before 0.6.2 have none, and the Core gives each of those flows an output of its own.
+   */
+  outputId?: string | null;
   enabled: boolean;
 }
+
+/**
+ * A connector set up once, with a name, that flows of any group can send to through one
+ * connection (one file for File Output). Mirrors SharedOutput in the Core.
+ */
+export interface SharedOutput {
+  id: string;
+  name: string;
+  /** Plugin id of the connector (e.g. 'file', 'rabbitmq'). */
+  technology: string;
+  connectorConfig: Record<string, unknown>;
+}
+
+/** What happened to a message shown in the live monitor. Mirrors OutputMonitor.Result in the Core. */
+export type MonitorResult = 'sent' | 'dropped' | 'failed';
+
+/** One message of the live monitor. Mirrors OutputMonitor.Entry in the Core. */
+export interface MonitorMessage {
+  /** Order among every message the Core recorded. */
+  seq: number;
+  /** When it was recorded, in epoch milliseconds. */
+  time: number;
+  /** Global tick of the message. */
+  tick: number;
+  flowId: string;
+  flowName: string;
+  groupName: string;
+  result: MonitorResult;
+  /** Why it failed. */
+  error?: string;
+  /** The message (cut at 2000 characters), or null when it could not be generated. */
+  message: string | null;
+  truncated: boolean;
+}
+
+/** The file a File Output writes, in the live monitor. */
+export interface MonitorFileInfo {
+  path: string;
+  bytes: number;
+  messages: number;
+}
+
+/** What the live monitor watches: an output, or one flow. */
+export type MonitorTarget = { outputId: string } | { flowId: string };
 
 /** Tick clock mode. Mirrors TickSettings.Mode in the Core. */
 export type TickMode = 'FIXED_RATE' | 'AS_FAST_AS_POSSIBLE';
@@ -307,6 +356,12 @@ export interface TickSettings {
 /** Project-wide simulation settings, saved with the project. Mirrors ProjectSettings in the Core. */
 export interface ProjectSettings {
   tick: TickSettings;
+  /**
+   * How the groups run relative to each other on each tick: 'parallel' (each group on its own) or
+   * 'sequential' (one after another, in list order). Missing in projects or cores older than
+   * 0.6.2: means 'parallel'.
+   */
+  groupsMode: OutputMode;
 }
 
 /**
@@ -353,6 +408,8 @@ export interface Group {
   outputMode: OutputMode;
   /** Used by sequential groups only; kept when the group is parallel. */
   sequentialOrder: SequentialOrder;
+  /** Ticks the group waits after START before sending (integer >= 0); applied on the next start. */
+  startDelayTicks: number;
   flows: Flow[];
   expanded: boolean;
   enabled: boolean;
@@ -369,13 +426,15 @@ export interface Variable {
   description?: string;
 }
 
-export type SelectionType = 'none' | 'group' | 'flow' | 'variable';
+export type SelectionType = 'none' | 'group' | 'flow' | 'variable' | 'output';
 
 export interface Selection {
   type: SelectionType;
   groupId?: string;
   flowId?: string;
   variableId?: string;
+  /** Selected output (type 'output'). */
+  outputId?: string;
 }
 
 export interface LogEntry {

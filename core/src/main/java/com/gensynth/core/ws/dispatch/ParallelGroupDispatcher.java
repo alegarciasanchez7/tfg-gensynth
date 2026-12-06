@@ -37,30 +37,37 @@ public class ParallelGroupDispatcher implements IGroupDispatcher {
     }
 
     @Override
-    public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick) {
+    public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick, Runnable onFlowDone) {
         if (closed) {
+            dueFlows.forEach(flow -> onFlowDone.run());
             return false;
         }
         boolean handedOff = false;
         for (FlowRuntime flow : dueFlows) {
-            switch (workers.tryRun(flow, () -> sendOne(flow, tickNumber, groupTick))) {
+            switch (workers.tryRun(flow, () -> sendOne(flow, tickNumber, groupTick, onFlowDone))) {
                 case STARTED -> handedOff = true;
-                case BUSY -> handler.onTickSkipped(group, flow);
-                case UNAVAILABLE -> {
-                    // No worker (flow without a connector) or shutting down: nothing to send
+                case BUSY -> {
+                    handler.onTickSkipped(group, flow);
+                    onFlowDone.run();
                 }
+                // No worker (flow without a connector) or shutting down: nothing to send
+                case UNAVAILABLE -> onFlowDone.run();
             }
         }
         return handedOff;
     }
 
-    private void sendOne(FlowRuntime flow, long tickNumber, long groupTick) {
-        if (closed) {
-            return;
-        }
-        String payload = handler.generate(group, flow, tickNumber);
-        if (payload != null && !closed) {
-            handler.publish(group, flow, payload, groupTick);
+    private void sendOne(FlowRuntime flow, long tickNumber, long groupTick, Runnable onFlowDone) {
+        try {
+            if (closed) {
+                return;
+            }
+            String payload = handler.generate(group, flow, tickNumber);
+            if (payload != null && !closed) {
+                handler.publish(group, flow, payload, groupTick);
+            }
+        } finally {
+            onFlowDone.run();
         }
     }
 

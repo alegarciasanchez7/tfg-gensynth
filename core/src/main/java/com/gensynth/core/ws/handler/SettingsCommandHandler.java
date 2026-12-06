@@ -3,6 +3,7 @@ package com.gensynth.core.ws.handler;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.gensynth.core.config.FolderAccess;
+import com.gensynth.core.model.OutputMode;
 import com.gensynth.core.model.ProjectSettings;
 import com.gensynth.core.model.TickSettings;
 import com.gensynth.core.ws.BridgeContext;
@@ -45,50 +46,85 @@ public class SettingsCommandHandler implements CommandHandler {
     }
 
     /**
-     * Handles the UPDATE_SETTINGS command. The new tick settings are validated, applied live
-     * (running groups keep running and the clock is rescheduled) and persisted.
+     * Handles the UPDATE_SETTINGS command. The new tick and groups mode (at least one of them) are
+     * validated, applied live (running groups keep running, the clock is rescheduled and the groups
+     * mode applies from the next tick) and persisted. Nothing changes when one of them is invalid.
      *
      * @param conn the WebSocket connection
-     * @param payload the JSON payload, e.g. {@code { "tick": { "mode", "value", "unit" } }}
+     * @param payload the JSON payload, e.g. {@code { "tick": { "mode", "value", "unit" }, "groupsMode": "sequential" }}
      * @param commandId the command identifier
      */
     public void handleUpdateSettings(WebSocket conn, JsonNode payload, String commandId) {
         UiBridgeWebSocketServer server = ctx.getServer();
-        JsonNode tickNode = payload == null ? null : payload.path("tick");
-        if (tickNode == null || !tickNode.isObject()) {
+        JsonNode tickNode = payload == null ? null : payload.get("tick");
+        JsonNode groupsModeNode = payload == null ? null : payload.get(ProjectSettings.GROUPS_MODE);
+        if (tickNode == null && groupsModeNode == null) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, "UPDATE_SETTINGS requires a 'tick' object or a 'groupsMode'",
+                Map.of(FIELD, "tick"));
+            return;
+        }
+        if (tickNode != null && !tickNode.isObject()) {
             server.sendError(conn, commandId, INVALID_PAYLOAD, "UPDATE_SETTINGS requires a 'tick' object", Map.of(FIELD, "tick"));
             return;
         }
-
-        TickSettings tick;
-        try {
-            tick = TickSettings.fromPayload(ctx.getObjectMapper().convertValue(tickNode, MAP_TYPE));
-        } catch (IllegalArgumentException e) {
-            server.sendError(conn, commandId, INVALID_PAYLOAD, e.getMessage(), Map.of(FIELD, "tick"));
+        if (groupsModeNode != null && (!groupsModeNode.isTextual() || !OutputMode.isValid(groupsModeNode.asText()))) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, "groupsMode must be 'parallel' or 'sequential'",
+                Map.of(FIELD, ProjectSettings.GROUPS_MODE));
             return;
         }
 
-        ProjectSettings settings = applyTick(tick);
+        TickSettings tick = null;
+        if (tickNode != null) {
+            try {
+                tick = TickSettings.fromPayload(ctx.getObjectMapper().convertValue(tickNode, MAP_TYPE));
+            } catch (IllegalArgumentException e) {
+                server.sendError(conn, commandId, INVALID_PAYLOAD, e.getMessage(), Map.of(FIELD, "tick"));
+                return;
+            }
+        }
+        OutputMode groupsMode = groupsModeNode == null ? null : OutputMode.fromValue(groupsModeNode.asText());
+
+        ProjectSettings settings;
+        synchronized (ctx.getStateLock()) {
+            settings = ctx.getProjectSettings();
+            if (tick != null) {
+                settings = settings.withTick(tick);
+            }
+            if (groupsMode != null) {
+                settings = settings.withGroupsMode(groupsMode);
+            }
+            apply(settings);
+        }
         server.sendAck(conn, commandId, "settings_updated", Map.of("settings", settings.toPayload()));
         broadcastSettingsUpdate();
-        server.logToBackend("info", "SETTINGS", "Tick clock set to " + tick.describe(), commandId);
+        if (tick != null) {
+            server.logToBackend("info", "SETTINGS", "Tick clock set to " + tick.describe(), commandId);
+        }
+        if (groupsMode != null) {
+            server.logToBackend("info", "SETTINGS", "Groups run in " + groupsMode.wireValue() + " mode", commandId);
+        }
     }
 
     /**
      * Applies new tick settings live: running groups keep running and the clock is rescheduled.
-     * The settings are persisted with the project state. Shared by UPDATE_SETTINGS and the
-     * {@code tick} command of the command line.
+     * The settings are persisted with the project state. Used by the {@code tick} command of the
+     * command line.
      *
      * @param tick the new tick settings (already validated by {@link TickSettings})
      * @return the project settings now in use
      */
     public ProjectSettings applyTick(TickSettings tick) {
-        ProjectSettings settings = new ProjectSettings(tick);
         synchronized (ctx.getStateLock()) {
-            ctx.applyProjectSettings(settings);
-            ctx.getServer().persistState();
+            ProjectSettings settings = ctx.getProjectSettings().withTick(tick);
+            apply(settings);
+            return settings;
         }
-        return settings;
+    }
+
+    /** Applies and persists the settings; the caller holds the state lock. */
+    private void apply(ProjectSettings settings) {
+        ctx.applyProjectSettings(settings);
+        ctx.getServer().persistState();
     }
 
     /**

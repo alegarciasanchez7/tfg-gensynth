@@ -43,6 +43,11 @@ public class DesktopLauncher implements IDesktopLauncher {
     private static final String WINDOWS = "windows";
     /** Where Linux distributions install setsid (util-linux). */
     private static final List<String> SETSID_PATHS = List.of("/usr/bin/setsid", "/bin/setsid");
+    /** On macOS JCEF reaches the native window through internal AWT classes (as in core/pom.xml). */
+    static final List<String> MAC_JCEF_OPTIONS = List.of(
+        "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
+        "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
+        "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED");
 
     private final IOpenWindowClient openWindow;
     private final BooleanSupplier headless;
@@ -146,7 +151,7 @@ public class DesktopLauncher implements IDesktopLauncher {
         if (cliLauncher != null) {
             app.add(desktopLauncher(cliLauncher, osName).toString());
         } else {
-            addSourceBuildJava(app, javaHome, windows, jvmArgs, classPath);
+            addSourceBuildJava(app, javaHome, os, jvmArgs, classPath);
         }
         app.addAll(args);
         if (windows) {
@@ -177,15 +182,21 @@ public class DesktopLauncher implements IDesktopLauncher {
         return command;
     }
 
-    /** Adds the Java command of the source build: this JVM's options and class path. */
-    private static void addSourceBuildJava(List<String> app, String javaHome, boolean windows, List<String> jvmArgs,
+    /**
+     * Adds the Java command of the source build: this JVM's options and class path, plus the
+     * options the embedded browser needs on macOS, which the command line does not have.
+     */
+    private static void addSourceBuildJava(List<String> app, String javaHome, String os, List<String> jvmArgs,
                                            String classPath) {
-        app.add(Paths.get(javaHome, "bin", windows ? "javaw" : "java").toString());
+        app.add(Paths.get(javaHome, "bin", os.startsWith(WINDOWS) ? "javaw" : "java").toString());
         for (String arg : jvmArgs) {
             // A debugger port would clash with the one of this process
             if (!arg.startsWith("-agentlib:jdwp") && !arg.startsWith("-Xrunjdwp")) {
                 app.add(arg);
             }
+        }
+        if (os.startsWith("mac")) {
+            MAC_JCEF_OPTIONS.stream().filter(option -> !jvmArgs.contains(option)).forEach(app::add);
         }
         app.add("-cp");
         app.add(classPath);

@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { OUTPUT_MODE_OPTIONS, SEQUENTIAL_ORDER_OPTIONS, normalizeOutputMode, normalizeSequentialOrder } from './outputMode';
+import { OUTPUT_MODE_OPTIONS, SEQUENTIAL_ORDER_OPTIONS, normalizeOutputMode, normalizeSequentialOrder, normalizeStartDelay } from './outputMode';
+
+describe('normalizeStartDelay', () => {
+  it('keeps whole delays of 0 or more and turns anything else into 0', () => {
+    expect(normalizeStartDelay(5)).toBe(5);
+    expect(normalizeStartDelay(0)).toBe(0);
+    for (const raw of [-2, 1.5, '3', undefined, null, Number.NaN]) {
+      expect(normalizeStartDelay(raw)).toBe(0);
+    }
+  });
+});
 
 describe('outputMode', () => {
   it('offers only Sequential and Parallel', () => {

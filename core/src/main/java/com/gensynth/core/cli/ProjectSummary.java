@@ -8,6 +8,7 @@ import com.gensynth.core.model.GroupDefinition;
 import com.gensynth.core.model.OutputMode;
 import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.StartProblem;
 import com.gensynth.core.model.Variable;
 import org.jline.utils.AttributedString;
@@ -34,6 +35,8 @@ final class ProjectSummary {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final TemplateEngine templateEngine = new TemplateEngine();
     private final List<AttributedString> lines = new ArrayList<>();
+    /** The outputs of the project, by id. */
+    private final Map<String, SharedOutput> outputs = new LinkedHashMap<>();
 
     private ProjectSummary() {
     }
@@ -58,12 +61,23 @@ final class ProjectSummary {
         for (JsonNode node : project.path("groups")) {
             groups.add(GroupDefinition.fromPayload(objectMapper.convertValue(node, Map.class)));
         }
+        for (JsonNode node : project.path("outputs")) {
+            try {
+                SharedOutput output = SharedOutput.fromPayload(objectMapper.convertValue(node, Map.class));
+                outputs.put(output.getId(), output);
+            } catch (IllegalArgumentException e) {
+                // A broken output: its flows show that it does not exist
+            }
+        }
         ProjectSettings settings = ProjectSettings.fromPayload(
             project.has("settings") ? objectMapper.convertValue(project.get("settings"), Map.class) : null);
 
         lines.add(new AttributedString(String.valueOf(report.file().getFileName()), AttributedStyle.BOLD));
         boolean hasProblems = !report.problems().isEmpty();
         add("", false, plain(tickText(settings)));
+        if (settings.groupsMode() == OutputMode.SEQUENTIAL) {
+            add("", false, plain("Groups run: sequential (one after another on each tick, in this order)"));
+        }
         if (groups.isEmpty()) {
             add("", !hasProblems, plain("(no groups)"));
         }
@@ -88,6 +102,10 @@ final class ProjectSummary {
         StringBuilder text = new StringBuilder("Group \"" + group.getName() + "\" (");
         text.append(OutputMode.SEQUENTIAL.wireValue().equals(group.getOutputMode()) ? "sequential" : "parallel");
         text.append(", ").append(flows.size()).append(flows.size() == 1 ? " flow" : " flows");
+        int delay = group.getStartDelayTicks();
+        if (delay > 0) {
+            text.append(", starts after ").append(delay).append(delay == 1 ? " tick" : " ticks");
+        }
         text.append(group.isEnabled() ? ")" : ", disabled)");
         add("", last, plain(text.toString()));
 
@@ -104,11 +122,17 @@ final class ProjectSummary {
                          Map<String, String> connectors, String indent, boolean last) {
         AttributedStringBuilder text = new AttributedStringBuilder()
             .append("Flow \"" + flow.getName() + "\"" + (flow.isEnabled() ? "" : " (disabled)") + " -> ");
-        String connector = connectors.get(flow.getTechnology());
-        if (connector != null) {
-            text.append(connector);
+        if (flow.getOutputId() != null) {
+            SharedOutput output = outputs.get(flow.getOutputId());
+            if (output == null) {
+                text.append("output not found", CliTheme.WARNING);
+            } else {
+                text.append("output \"" + output.getName() + "\" (");
+                appendConnector(text, output.getTechnology(), connectors);
+                text.append(")");
+            }
         } else {
-            text.append(flow.getTechnology() + " (not installed)", CliTheme.WARNING);
+            appendConnector(text, flow.getTechnology(), connectors);
         }
         int every = flow.getEveryTicks();
         text.append(every <= 1 ? ", every tick" : ", every " + every + " ticks");
@@ -122,6 +146,16 @@ final class ProjectSummary {
         }
         for (int v = 0; v < references.size(); v++) {
             add(childIndent, v == references.size() - 1, variableText(references.get(v)));
+        }
+    }
+
+    /** The connector's name and version, or the plugin id marked as not installed. */
+    private static void appendConnector(AttributedStringBuilder text, String technology, Map<String, String> connectors) {
+        String connector = connectors.get(technology);
+        if (connector != null) {
+            text.append(connector);
+        } else {
+            text.append(technology + " (not installed)", CliTheme.WARNING);
         }
     }
 

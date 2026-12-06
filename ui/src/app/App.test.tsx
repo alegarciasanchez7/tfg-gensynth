@@ -1,8 +1,9 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { reportUiErrorToCore, mockUseApp, listeners, dialog } = vi.hoisted(() => ({
+const { reportUiErrorToCore, mockUseApp, listeners, dialog, closeWindow } = vi.hoisted(() => ({
   reportUiErrorToCore: vi.fn(),
+  closeWindow: vi.fn(),
   mockUseApp: vi.fn(),
   // Core events App listens to, and the last props of the close-configuration dialog
   listeners: {} as Record<string, (payload: unknown) => void>,
@@ -26,6 +27,7 @@ vi.mock('./components/dialogs/CloseConfigurationDialog', () => ({
   },
 }));
 vi.mock('./core/bridge', () => ({
+  CoreCommands: { closeWindow: (confirmed: boolean) => closeWindow(confirmed) },
   bridge: {
     on: (event: string, callback: (payload: unknown) => void) => {
       listeners[event] = callback;
@@ -50,6 +52,7 @@ describe('App', () => {
         groups: [],
         variables: [],
         dirtyItems: undefined,
+        settings: { groupsMode: 'parallel' },
       },
       actions: {},
     });
@@ -81,7 +84,7 @@ describe('App', () => {
     const renderWith = (isDirty: boolean) => {
       loadProjectState.mockReset().mockResolvedValue(true);
       mockUseApp.mockReturnValue({
-        state: { isDark: false, isDirty, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined },
+        state: { isDark: false, isDirty, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined, settings: { groupsMode: 'parallel' } },
         actions: { loadProjectState, newProjectState: vi.fn(), saveProjectState: vi.fn() },
       });
       return render(<App />);
@@ -116,6 +119,57 @@ describe('App', () => {
 
       expect(dialog.props).toMatchObject({ isOpen: true, reason: 'new' });
       expect(loadProjectState).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('closing the desktop window', () => {
+    const saveProjectState = vi.fn();
+    const renderWith = (isDirty: boolean) => {
+      closeWindow.mockReset().mockResolvedValue({ status: 'ok' });
+      saveProjectState.mockReset().mockResolvedValue(true);
+      mockUseApp.mockReturnValue({
+        state: { isDark: false, isDirty, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined, settings: { groupsMode: 'parallel' } },
+        actions: { loadProjectState: vi.fn(), newProjectState: vi.fn(), saveProjectState },
+      });
+      return render(<App />);
+    };
+
+    it('closes at once when there are no unsaved changes', () => {
+      renderWith(false);
+
+      act(() => listeners['close-requested']({}));
+
+      expect(closeWindow).toHaveBeenCalledWith(true);
+      expect(dialog.props?.isOpen).toBe(false);
+    });
+
+    it('asks first when there are unsaved changes and closes only once the user confirms', async () => {
+      renderWith(true);
+
+      act(() => listeners['close-requested']({}));
+
+      expect(closeWindow).toHaveBeenCalledTimes(1);
+      expect(closeWindow).toHaveBeenCalledWith(false);
+      expect(dialog.props).toMatchObject({ isOpen: true, reason: 'quit' });
+
+      await act(() => dialog.props!.onConfirm(true));
+
+      expect(saveProjectState).toHaveBeenCalled();
+      expect(closeWindow).toHaveBeenLastCalledWith(true);
+    });
+
+    it('does not ask the browser to confirm the unload once the user decided to close', async () => {
+      renderWith(true);
+      const unsaved = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unsaved);
+      expect(unsaved.defaultPrevented).toBe(true);
+
+      act(() => listeners['close-requested']({}));
+      await act(() => dialog.props!.onConfirm(false));
+
+      const closing = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(closing);
+      expect(closing.defaultPrevented).toBe(false);
     });
   });
 

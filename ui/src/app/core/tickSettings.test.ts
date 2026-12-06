@@ -36,7 +36,15 @@ describe('tickSettings', () => {
     expect(normalizeProjectSettings('fast')).toEqual(DEFAULT_PROJECT_SETTINGS);
     expect(normalizeProjectSettings({ tick: { mode: 'SOMETIMES', value: 1, unit: 'SECONDS' } })).toEqual(DEFAULT_PROJECT_SETTINGS);
     expect(normalizeProjectSettings({ tick: { mode: 'FIXED_RATE', value: '5', unit: 'SECONDS' } })).toEqual(DEFAULT_PROJECT_SETTINGS);
-    expect(normalizeProjectSettings({ tick: fixed(250, 'MILLISECONDS') })).toEqual({ tick: fixed(250, 'MILLISECONDS') });
+    expect(normalizeProjectSettings({ tick: fixed(250, 'MILLISECONDS') }))
+      .toEqual({ tick: fixed(250, 'MILLISECONDS'), groupsMode: 'parallel' });
+  });
+
+  it('reads the groups mode, with parallel for older projects or unknown values', () => {
+    expect(normalizeProjectSettings({ tick: fixed(2, 'SECONDS'), groupsMode: 'sequential' }))
+      .toEqual({ tick: fixed(2, 'SECONDS'), groupsMode: 'sequential' });
+    expect(normalizeProjectSettings({ groupsMode: 'sequential' })).toEqual({ ...DEFAULT_PROJECT_SETTINGS, groupsMode: 'sequential' });
+    expect(normalizeProjectSettings({ tick: fixed(2, 'SECONDS'), groupsMode: 'round-robin' }).groupsMode).toBe('parallel');
   });
 
   it('compares tick settings by value', () => {

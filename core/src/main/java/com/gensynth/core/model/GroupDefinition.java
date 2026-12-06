@@ -12,6 +12,7 @@ import java.util.Objects;
  * - Name and description
  * - Output mode ({@link OutputMode}: parallel or sequential)
  * - Sequential order ({@link SequentialOrder}), used by sequential groups only
+ * - Start delay: ticks the group waits after it starts before sending its first messages
  * - Number of threads (legacy: kept for file compatibility, ignored by the engine)
  * - Enabled/disabled state
  *
@@ -26,6 +27,7 @@ public class GroupDefinition {
     private int threads;
     private String outputMode;
     private String sequentialOrder = SequentialOrder.FLOW.wireValue();
+    private int startDelayTicks;
     private final Map<String, FlowDefinition> flows;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -85,6 +87,13 @@ public class GroupDefinition {
      */
     public String getSequentialOrder() {
         return sequentialOrder;
+    }
+
+    /**
+     * @return ticks the group waits after it starts (from stopped) before sending; 0 = none
+     */
+    public int getStartDelayTicks() {
+        return startDelayTicks;
     }
 
     public Map<String, FlowDefinition> getFlows() {
@@ -158,6 +167,16 @@ public class GroupDefinition {
      */
     public void setSequentialOrder(String sequentialOrder) {
         this.sequentialOrder = SequentialOrder.fromValue(sequentialOrder).wireValue();
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Sets the ticks the group waits after it starts before sending its first messages.
+     *
+     * @param startDelayTicks the delay; negative values become 0
+     */
+    public void setStartDelayTicks(int startDelayTicks) {
+        this.startDelayTicks = Math.max(0, startDelayTicks);
         this.updatedAt = Instant.now();
     }
 
@@ -241,6 +260,7 @@ public class GroupDefinition {
         payload.put("threads", threads);
         payload.put("outputMode", outputMode);
         payload.put("sequentialOrder", sequentialOrder);
+        payload.put("startDelayTicks", startDelayTicks);
         
         java.util.List<Map<String, Object>> flowsPayload = new java.util.ArrayList<>();
         for (FlowDefinition flow : flows.values()) {
@@ -272,6 +292,9 @@ public class GroupDefinition {
         Object sequentialOrderObj = payload.get("sequentialOrder");
         group.sequentialOrder = SequentialOrder.fromValue(
             sequentialOrderObj instanceof String text ? text : null).wireValue();
+        // Projects saved before the start delay existed start at once
+        Object startDelayObj = payload.get("startDelayTicks");
+        group.startDelayTicks = startDelayObj instanceof Number delay ? Math.max(0, delay.intValue()) : 0;
         
         @SuppressWarnings("unchecked")
         java.util.List<Map<String, Object>> flowsPayload = (java.util.List<Map<String, Object>>) payload.get("flows");
@@ -304,6 +327,7 @@ public class GroupDefinition {
             ", threads=" + threads +
             ", outputMode='" + outputMode + '\'' +
             ", sequentialOrder='" + sequentialOrder + '\'' +
+            ", startDelayTicks=" + startDelayTicks +
             ", flowCount=" + flows.size() +
             ", createdAt=" + createdAt +
             ", updatedAt=" + updatedAt +

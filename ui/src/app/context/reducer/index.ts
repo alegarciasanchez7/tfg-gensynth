@@ -17,7 +17,7 @@ import {
 import { computeDirtyState, createEmptyDirtyItems } from '../helpers/dirtyStateHelper';
 import { selectionExists } from '../helpers/selectionHelpers';
 import { legacyGroupFields } from '../../core/legacyFields';
-import type { LogEntry, Group, Flow, Variable } from '../../types';
+import type { LogEntry, Group, Flow, Variable, SharedOutput } from '../../types';
 
 /** Runtime/UI fields (status, throughput, expanded) of a live group, kept when it is reverted. */
 function runtimeGroupFields(live: Group): Pick<Group, 'status' | 'throughput' | 'expanded'> {
@@ -78,7 +78,7 @@ function resetFlowEditorState(
 }
 
 /** Flow ids whose editor state is reset when an item is discarded. */
-function discardedFlowIds(state: AppState, itemType: 'group' | 'flow' | 'variable', itemId: string): string[] {
+function discardedFlowIds(state: AppState, itemType: 'group' | 'flow' | 'variable' | 'output', itemId: string): string[] {
   if (itemType === 'group') return collectGroupFlowIds(state, itemId);
   if (itemType === 'flow') return [itemId];
   return [];
@@ -94,12 +94,13 @@ function newProjectState(state: AppState): AppState {
     groups: [],
     variables: [],
     settings: DEFAULT_PROJECT_SETTINGS,
+    outputs: [],
     formatTemplates: {},
     flowConnectorSelections: {},
     flowConnectorConfigs: {},
     connectorHealthSummary: [],
     flowMetrics: {},
-    savedState: { groups: [], variables: [], settings: DEFAULT_PROJECT_SETTINGS },
+    savedState: { groups: [], variables: [], settings: DEFAULT_PROJECT_SETTINGS, outputs: [] },
     isDirty: false,
     dirtyItems: createEmptyDirtyItems(),
     currentFilePath: null,
@@ -113,7 +114,7 @@ function newProjectState(state: AppState): AppState {
 function markSavedState(state: AppState, payload: ActionPayload<'MARK_SAVED'>): AppState {
   const { savedState, file } = payload;
   // Compare against the current state: edits made while the save was in flight stay dirty
-  const { isDirty, dirtyItems } = computeDirtyState(savedState, state.groups, state.variables, state.settings);
+  const { isDirty, dirtyItems } = computeDirtyState(savedState, state.groups, state.variables, state.settings, state.outputs);
   return {
     ...state,
     savedState,
@@ -171,9 +172,10 @@ function discardAllChangesState(state: AppState): AppState {
     groups: nextGroups,
     variables: saved.variables,
     settings: saved.settings,
+    outputs: saved.outputs ?? [],
     isDirty: false,
     dirtyItems: createEmptyDirtyItems(),
-    selection: selectionExists(state.selection, nextGroups, saved.variables) ? state.selection : { type: 'none' },
+    selection: selectionExists(state.selection, nextGroups, saved.variables, saved.outputs ?? []) ? state.selection : { type: 'none' },
   };
 }
 
@@ -220,7 +222,15 @@ function revertVariable(variables: Variable[], savedVariables: Variable[], varia
   return variables.filter((v) => v.id !== variableId);
 }
 
-/** DISCARD_ITEM_CHANGES: reverts one group, flow or variable to the saved baseline. */
+/** Outputs with one output reverted to its saved copy, or without it when it is new. */
+function revertOutput(outputs: SharedOutput[], savedOutputs: SharedOutput[], outputId: string): SharedOutput[] {
+  const saved = savedOutputs.find((output) => output.id === outputId);
+  return saved
+    ? outputs.map((output) => (output.id === outputId ? saved : output))
+    : outputs.filter((output) => output.id !== outputId);
+}
+
+/** DISCARD_ITEM_CHANGES: reverts one group, flow, variable or output to the saved baseline. */
 function discardItemChangesState(state: AppState, payload: ActionPayload<'DISCARD_ITEM_CHANGES'>): AppState {
   if (!state.savedState) return state;
 
@@ -228,8 +238,11 @@ function discardItemChangesState(state: AppState, payload: ActionPayload<'DISCAR
   const saved = state.savedState;
   let nextGroups = state.groups;
   let nextVariables = state.variables;
+  let nextOutputs = state.outputs;
 
-  if (itemType === 'group') {
+  if (itemType === 'output') {
+    nextOutputs = revertOutput(state.outputs, saved.outputs ?? [], itemId);
+  } else if (itemType === 'group') {
     nextGroups = revertGroup(state.groups, saved.groups, itemId);
   } else if (itemType === 'flow') {
     nextGroups = revertFlow(state.groups, saved.groups, itemId);
@@ -237,7 +250,7 @@ function discardItemChangesState(state: AppState, payload: ActionPayload<'DISCAR
     nextVariables = revertVariable(state.variables, saved.variables, itemId);
   }
 
-  const { isDirty, dirtyItems } = computeDirtyState(saved, nextGroups, nextVariables, state.settings);
+  const { isDirty, dirtyItems } = computeDirtyState(saved, nextGroups, nextVariables, state.settings, nextOutputs);
   const flowState = resetFlowEditorState(state, nextGroups, discardedFlowIds(state, itemType, itemId));
 
   return {
@@ -245,9 +258,10 @@ function discardItemChangesState(state: AppState, payload: ActionPayload<'DISCAR
     ...flowState,
     groups: nextGroups,
     variables: nextVariables,
+    outputs: nextOutputs,
     isDirty,
     dirtyItems,
-    selection: selectionExists(state.selection, nextGroups, nextVariables) ? state.selection : { type: 'none' },
+    selection: selectionExists(state.selection, nextGroups, nextVariables, nextOutputs) ? state.selection : { type: 'none' },
   };
 }
 
@@ -307,18 +321,20 @@ function loadInitialState(state: AppState, payload: ActionPayload<'LOAD_INITIAL_
   const normalizedGroups = payload.groups;
   const normalizedVars = normalizeVariableListFromCore(payload.variables);
   const settings = payload.settings ?? state.settings;
+  const outputs = payload.outputs ?? state.outputs;
   const savedState = resetsBaseline
-    ? { groups: normalizedGroups, variables: normalizedVars, settings }
+    ? { groups: normalizedGroups, variables: normalizedVars, settings, outputs }
     : state.savedState;
   const { isDirty, dirtyItems } = resetsBaseline
     ? { isDirty: false, dirtyItems: createEmptyDirtyItems() }
-    : computeDirtyState(savedState, normalizedGroups, normalizedVars, settings);
+    : computeDirtyState(savedState, normalizedGroups, normalizedVars, settings, outputs);
 
   return {
     ...state,
     groups: normalizedGroups,
     variables: normalizedVars,
     settings,
+    outputs,
     outputFolder: payload.outputFolder ?? state.outputFolder,
     sessionOutputDir: payload.sessionOutputDir === undefined ? state.sessionOutputDir : payload.sessionOutputDir,
     savedState,
@@ -362,6 +378,7 @@ function withDirtyState(previous: AppState, newState: AppState): AppState {
   const changed = newState.groups !== previous.groups
     || newState.variables !== previous.variables
     || newState.settings !== previous.settings
+    || newState.outputs !== previous.outputs
     || newState.savedState !== previous.savedState;
   if (!changed) {
     return newState;
@@ -370,12 +387,13 @@ function withDirtyState(previous: AppState, newState: AppState): AppState {
     // Core echoes of a load/new-project are not user changes: adopt them as the baseline
     return {
       ...newState,
-      savedState: { groups: newState.groups, variables: newState.variables, settings: newState.settings },
+      savedState: { groups: newState.groups, variables: newState.variables, settings: newState.settings, outputs: newState.outputs },
       isDirty: false,
       dirtyItems: createEmptyDirtyItems(),
     };
   }
-  const { isDirty, dirtyItems } = computeDirtyState(newState.savedState, newState.groups, newState.variables, newState.settings);
+  const { isDirty, dirtyItems } = computeDirtyState(
+    newState.savedState, newState.groups, newState.variables, newState.settings, newState.outputs);
   return {
     ...newState,
     isDirty,
@@ -396,6 +414,8 @@ export function rootReducer(state: AppState, action: AppAction): AppState {
         currentFileName: action.payload.fileName,
         currentFileHandle: action.payload.fileHandle,
       };
+    case 'SET_OUTPUTS':
+      return withDirtyState(state, { ...state, outputs: action.payload });
     case 'SET_BASELINE_SYNC':
       return { ...state, baselineSyncPending: action.payload };
     case 'SET_AUTO_SAVE':

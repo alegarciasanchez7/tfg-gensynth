@@ -1,4 +1,4 @@
-import type { Group, Variable, Flow, ProjectSettings } from '../../types';
+import type { Group, Variable, Flow, ProjectSettings, SharedOutput } from '../../types';
 import { tickSettingsEqual } from '../../core/tickSettings';
 import { legacyFlowFields, legacyGroupFields } from '../../core/legacyFields';
 
@@ -6,6 +6,8 @@ export interface DirtyItems {
   groupIds: Set<string>;
   flowIds: Set<string>;
   variableIds: Set<string>;
+  /** Outputs created or changed since the save. */
+  outputIds: Set<string>;
 }
 
 /** Returns a dirty-items set with nothing marked as changed. */
@@ -14,6 +16,7 @@ export function createEmptyDirtyItems(): DirtyItems {
     groupIds: new Set<string>(),
     flowIds: new Set<string>(),
     variableIds: new Set<string>(),
+    outputIds: new Set<string>(),
   };
 }
 
@@ -49,6 +52,8 @@ export function getFlowComparable(flow: Flow) {
     format: flow.format,
     connectorConfig: flow.connectorConfig,
     connectorVersion: flow.connectorVersion,
+    // Missing (projects older than 0.6.2) is the same as null
+    outputId: flow.outputId ?? null,
   };
 }
 
@@ -63,6 +68,7 @@ export function getGroupComparable(group: Group) {
     threads: legacyGroupFields(group).threads,
     outputMode: group.outputMode,
     sequentialOrder: group.sequentialOrder,
+    startDelayTicks: group.startDelayTicks,
     enabled: group.enabled,
     flows: (group.flows || []).map(getFlowComparable),
   };
@@ -98,10 +104,10 @@ function dirtyStateWithoutBaseline(currentGroups: Group[], currentVariables: Var
   return { isDirty, dirtyItems };
 }
 
-/** Whether both project settings are known and their tick clocks differ. */
+/** Whether both project settings are known and their tick clocks or groups modes differ. */
 function settingsChanged(saved?: ProjectSettings, current?: ProjectSettings): boolean {
   if (!saved || !current) return false;
-  return !tickSettingsEqual(saved.tick, current.tick);
+  return !tickSettingsEqual(saved.tick, current.tick) || saved.groupsMode !== current.groupsMode;
 }
 
 /** Whether two values differ once serialized (the comparables keep a stable key order). */
@@ -159,16 +165,41 @@ function markDirtyVariable(variable: Variable, savedVar: Variable | undefined, d
   return true;
 }
 
+/** An output with its fields in a fixed order, for deep comparison. */
+export function getOutputComparable(output: SharedOutput) {
+  return { id: output.id, name: output.name, technology: output.technology, connectorConfig: output.connectorConfig };
+}
+
 /**
- * Computes which specific entities (groups, flows, variables) are dirty
+ * Marks the outputs that are new or differ from the saved copy.
+ *
+ * @returns whether the outputs changed (also when one was deleted or they were reordered)
+ */
+function markDirtyOutputs(outputs: SharedOutput[], savedOutputs: SharedOutput[], dirtyItems: DirtyItems): boolean {
+  const savedById = new Map(savedOutputs.map((output) => [output.id, output]));
+  let changed = outputs.length !== savedOutputs.length
+    || outputs.some((output, index) => savedOutputs[index]?.id !== output.id);
+  for (const output of outputs) {
+    const saved = savedById.get(output.id);
+    if (!saved || differs(getOutputComparable(output), getOutputComparable(saved))) {
+      dirtyItems.outputIds.add(output.id);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Computes which specific entities (groups, flows, variables, outputs) are dirty
  * and whether the project overall has unsaved changes. Project settings only affect
  * the overall flag, since they are not tied to a specific entity.
  */
 export function computeDirtyState(
-  savedState: { groups: Group[]; variables: Variable[]; settings?: ProjectSettings } | null,
+  savedState: { groups: Group[]; variables: Variable[]; settings?: ProjectSettings; outputs?: SharedOutput[] } | null,
   currentGroups: Group[],
   currentVariables: Variable[],
   currentSettings?: ProjectSettings,
+  currentOutputs?: SharedOutput[],
 ): DirtyStateResult {
   if (!savedState) {
     // If no saved state exists yet, check if there's any non-empty configuration
@@ -180,9 +211,11 @@ export function computeDirtyState(
   const savedVarsMap = new Map<string, Variable>(savedState.variables.map((v) => [v.id, v]));
 
   // Check deleted groups or variables
+  // The order of the groups is saved too: it sets the order of the groups in sequential mode
   let isDirtyOverall = settingsChanged(savedState.settings, currentSettings)
     || currentGroups.length !== savedState.groups.length
-    || currentVariables.length !== savedState.variables.length;
+    || currentVariables.length !== savedState.variables.length
+    || currentGroups.some((group, index) => savedState.groups[index]?.id !== group.id);
 
   // Check current groups, then current variables (every entity is checked to mark all of them)
   for (const group of currentGroups) {
@@ -190,6 +223,9 @@ export function computeDirtyState(
   }
   for (const variable of currentVariables) {
     isDirtyOverall = markDirtyVariable(variable, savedVarsMap.get(variable.id), dirtyItems) || isDirtyOverall;
+  }
+  if (currentOutputs) {
+    isDirtyOverall = markDirtyOutputs(currentOutputs, savedState.outputs ?? [], dirtyItems) || isDirtyOverall;
   }
 
   return {

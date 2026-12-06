@@ -1,6 +1,7 @@
 package com.gensynth.core.api;
 
 import com.gensynth.core.connectors.runtime.ConnectorDescriptor;
+import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.TickSettings;
@@ -90,6 +91,23 @@ public interface ISimulationManager {
      * @throws IllegalStateException if a simulation is running (its connectors are in use)
      */
     <T> T changeConnectors(Supplier<T> change);
+
+    /**
+     * @return the folder where the next simulations create their output folder
+     */
+    OutputFolderInfo outputFolder();
+
+    /**
+     * Changes the folder where the next simulations create their output folder. It is saved as
+     * a preference of this computer, shared with the desktop application; running simulations
+     * keep writing where they started.
+     *
+     * @param folder an absolute folder, created when missing, or null to go back to the default one
+     * @return the folder now in use
+     * @throws IllegalArgumentException if the folder is not absolute or cannot be written
+     * @throws IllegalStateException    if the preference cannot be saved
+     */
+    OutputFolderInfo changeOutputFolder(Path folder);
 
     /**
      * Stops every running simulation and releases the engines. Safe to call more than once.

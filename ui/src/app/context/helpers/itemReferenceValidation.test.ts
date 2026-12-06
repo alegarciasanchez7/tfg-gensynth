@@ -30,6 +30,7 @@ const group = (flows: Flow[]): Group => ({
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow',
+  startDelayTicks: 0,
   flows,
   expanded: false,
   enabled: true,

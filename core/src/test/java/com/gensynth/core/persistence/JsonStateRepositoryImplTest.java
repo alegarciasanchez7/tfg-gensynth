@@ -24,7 +24,7 @@ public class JsonStateRepositoryImplTest {
         Path folder = Files.createDirectories(Files.createTempDirectory("gensynth-export-").resolve("My Projects"));
         Path target = folder.resolve("weather station.gsynth");
 
-        newRepository().exportState(target, List.of(), List.of(), ProjectSettings.defaults());
+        newRepository().exportState(target, List.of(), List.of(), List.of(), ProjectSettings.defaults());
 
         assertTrue(Files.exists(target));
         assertEquals(ProjectFileFormat.FORMAT_ID,
@@ -38,7 +38,7 @@ public class JsonStateRepositoryImplTest {
         Path target = notAFolder.resolve("project.gsynth");
 
         StateRepositoryException error = assertThrows(StateRepositoryException.class,
-            () -> newRepository().exportState(target, List.of(), List.of(), ProjectSettings.defaults()));
+            () -> newRepository().exportState(target, List.of(), List.of(), List.of(), ProjectSettings.defaults()));
 
         assertTrue(error.getMessage(), error.getMessage().startsWith("Could not write " + target.toAbsolutePath()));
     }

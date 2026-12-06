@@ -5,6 +5,7 @@ import {
   PROJECT_FORMAT_VERSION,
   createProjectSnapshot,
   loadProjectSnapshotFromFile,
+  normalizeOutputsFromSnapshot,
   triggerFileSelection,
 } from './fileStorage';
 import { DEFAULT_PROJECT_SETTINGS } from './tickSettings';
@@ -28,7 +29,7 @@ describe('fileStorage project format', () => {
   });
 
   it('createProjectSnapshot writes the format marker, version and settings', () => {
-    const settings = { tick: { mode: 'AS_FAST_AS_POSSIBLE', value: 1, unit: 'SECONDS' } } as const;
+    const settings = { tick: { mode: 'AS_FAST_AS_POSSIBLE', value: 1, unit: 'SECONDS' }, groupsMode: 'sequential' } as const;
     const snapshot = createProjectSnapshot([], [], settings);
     expect(snapshot.format).toBe(PROJECT_FORMAT_ID);
     expect(snapshot.version).toBe('1.0.0');
@@ -44,7 +45,7 @@ describe('fileStorage project format', () => {
   it('keeps valid settings and replaces invalid ones with the defaults', async () => {
     const tick = { mode: 'FIXED_RATE', value: 250, unit: 'MILLISECONDS' };
     const valid = await loadProjectSnapshotFromFile(projectFile({ ...validProject, settings: { tick } }));
-    expect(valid.settings).toEqual({ tick });
+    expect(valid.settings).toEqual({ tick, groupsMode: 'parallel' });
 
     const invalid = await loadProjectSnapshotFromFile(
       projectFile({ ...validProject, settings: { tick: { mode: 'FIXED_RATE', value: 0, unit: 'SECONDS' } } }),
@@ -118,5 +119,28 @@ describe('fileStorage project format', () => {
     await expect(triggerFileSelection()).resolves.toBeNull();
     expect(createdInput).not.toBeNull();
     expect(createdInput!.accept).toBe(PROJECT_FILE_EXTENSION);
+  });
+});
+
+describe('fileStorage outputs', () => {
+  it('writes the outputs and reads them back with where each flow sends', async () => {
+    const outputs = [{ id: 'o1', name: 'readings', technology: 'file', connectorConfig: { fileName: 'x' } }];
+    const snapshot = createProjectSnapshot([], [], DEFAULT_PROJECT_SETTINGS, outputs);
+    expect(snapshot.outputs).toEqual(outputs);
+
+    const loaded = await loadProjectSnapshotFromFile(projectFile({
+      ...validProject,
+      outputs,
+      groups: [{ id: 'g1', name: 'G', flows: [{ id: 'f1', name: 'A', outputId: 'o1' }, { id: 'f2', name: 'B' }] }],
+    }));
+    expect(loaded.outputs).toEqual(outputs);
+    expect(loaded.groups[0].flows.map((flow) => flow.outputId)).toEqual(['o1', null]);
+  });
+
+  it('loads projects older than 0.6.2 without outputs, and leaves out broken ones', async () => {
+    expect((await loadProjectSnapshotFromFile(projectFile(validProject))).outputs).toEqual([]);
+    expect(normalizeOutputsFromSnapshot([{ id: 'o1', name: 'ok', technology: 'file' }, { name: 'no id' }, null])).toEqual([
+      { id: 'o1', name: 'ok', technology: 'file', connectorConfig: {} },
+    ]);
   });
 });

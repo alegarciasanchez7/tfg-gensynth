@@ -74,8 +74,8 @@ public class CliCompleterTest {
 
     @Test
     public void firstWordCompletesCommands() {
-        assertEquals(Set.of("start", "see", "edit", "stop", "tick", "metrics", "list", "plugins", "clear", "help", "exit"), values(""));
-        assertEquals(Set.of("start", "see", "edit", "stop", "tick", "metrics", "list", "plugins", "clear", "help", "exit"), values("st"));
+        assertEquals(Set.of("start", "see", "edit", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values(""));
+        assertEquals(Set.of("start", "see", "edit", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values("st"));
     }
 
     @Test
@@ -133,9 +133,16 @@ public class CliCompleterTest {
         completer = new CliCompleter(manager, workingDir, temp.getRoot().toPath().resolve("home"), CliTheme.noColors(), new ProjectFileCheck(),
             CliShell.commands(false));
 
-        assertEquals(Set.of("start", "see", "stop", "tick", "metrics", "list", "plugins", "clear", "help", "exit"), values(""));
+        assertEquals(Set.of("start", "see", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values(""));
         assertTrue(values("edit ").isEmpty());
         assertFalse(values("see ").isEmpty());
+    }
+
+    @Test
+    public void outputCompletesFoldersAndDefault() {
+        assertEquals(Set.of("docs" + SEP, "default"), values("output "));
+        assertEquals(Set.of("../outputs/", "../work/", "../home/", "default"), values("output ../"));
+        assertTrue(values("output docs ").isEmpty());
     }
 
     @Test

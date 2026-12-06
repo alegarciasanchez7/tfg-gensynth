@@ -1,7 +1,7 @@
 import type React from 'react';
 import { toast } from 'sonner';
 import type { AppAction } from '../reducer';
-import type { OutputFolderInfo, ProjectSettings, TickSettings } from '../../types';
+import type { OutputMode, OutputFolderInfo, ProjectSettings, TickSettings } from '../../types';
 import { CoreCommands } from '../../core/bridge';
 import { commandErrorMessage } from '../../core/errorMessage';
 import { executeOptimisticUpdate } from '../optimisticUpdateHelper';
@@ -37,7 +37,8 @@ export function updateTickSettings(ctx: SettingsActionContext) {
           rollback: () => ctx.dispatch({ type: 'SET_SETTINGS', payload: previous }),
           send: async () => {
             if (ctx.getConnectionMode() !== 'mock') {
-              await CoreCommands.updateSettings(next);
+              // Only the tick: a groups mode changed meanwhile is kept
+              await CoreCommands.updateSettings({ tick });
             }
           },
         },
@@ -45,6 +46,36 @@ export function updateTickSettings(ctx: SettingsActionContext) {
     } catch (error) {
       ctx.reportCommandError('SETTINGS', `updateTickSettings(${describeTickSettings(tick)})`, error);
       toast.error(`Could not update the tick settings: ${error instanceof Error ? error.message : String(error)}`);
+      throw error;
+    }
+  };
+}
+
+/**
+ * Changes how the groups run relative to each other on each tick. Applied optimistically and
+ * rolled back if the Core rejects it. In mock mode only the local state changes.
+ */
+export function updateGroupsMode(ctx: SettingsActionContext) {
+  return async (groupsMode: OutputMode): Promise<void> => {
+    const previous = ctx.getSettings();
+    const next: ProjectSettings = { ...previous, groupsMode };
+
+    try {
+      await executeOptimisticUpdate(
+        { optimisticManager: null, commandType: 'UPDATE_SETTINGS', resourceId: 'groupsMode' },
+        {
+          applyOptimistic: () => ctx.dispatch({ type: 'SET_SETTINGS', payload: next }),
+          rollback: () => ctx.dispatch({ type: 'SET_SETTINGS', payload: previous }),
+          send: async () => {
+            if (ctx.getConnectionMode() !== 'mock') {
+              await CoreCommands.updateSettings({ groupsMode });
+            }
+          },
+        },
+      );
+    } catch (error) {
+      ctx.reportCommandError('SETTINGS', `updateGroupsMode(${groupsMode})`, error);
+      toast.error(`Could not change how the groups run: ${commandErrorMessage(error, 'unknown error')}`);
       throw error;
     }
   };

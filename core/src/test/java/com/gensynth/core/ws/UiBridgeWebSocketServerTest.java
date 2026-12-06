@@ -94,13 +94,16 @@ public class UiBridgeWebSocketServerTest {
 
         assertNotNull("Expected created flow in runtime state", created);
 
-        Field cfgField = created.getClass().getDeclaredField("connectorConfig");
-        cfgField.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> cfg = (Map<String, Object>) cfgField.get(created);
+        // A flow created with connector settings gets an output of its own, named after it, with them
+        Field outputField = created.getClass().getDeclaredField("outputId");
+        outputField.setAccessible(true);
+        com.gensynth.core.model.SharedOutput output = server.outputsById.get((String) outputField.get(created));
+        assertNotNull("the flow must send to an output of its own", output);
+        assertEquals("File Flow Test", output.getName());
+        Map<String, Object> cfg = output.getConnectorConfig();
 
         assertEquals("./outputs-e2e", cfg.get("outputDir"));
-        assertEquals("txt", cfg.get("format"));
+        assertNull("the file format follows the flow's message format, it is not stored", cfg.get("format"));
         assertEquals("flow_test_output", cfg.get("fileName"));
     }
 
@@ -790,7 +793,7 @@ public class UiBridgeWebSocketServerTest {
             assertTrue(problems.get(1).message(), problems.get(1).message().contains("nobody"));
             assertTrue(problems.get(3).message(), problems.get(3).message().contains("'t'"));
             assertEquals("F5", problems.get(4).flow());
-            assertTrue(problems.get(5).message(), problems.get(5).message().startsWith("Invalid RabbitMQ settings: "));
+            assertTrue(problems.get(5).message(), problems.get(5).message().startsWith("Invalid RabbitMQ settings of output 'F6': "));
             // The disabled flow with the same missing connector is not reported
             assertTrue(problems.stream().noneMatch(p -> "F7".equals(p.flow())));
             assertFalse("nothing is started", server.tickClock.isRunning());

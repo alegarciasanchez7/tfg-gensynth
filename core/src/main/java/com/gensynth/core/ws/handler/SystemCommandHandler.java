@@ -158,17 +158,20 @@ public class SystemCommandHandler implements CommandHandler {
     }
 
     private Optional<StartProblem> checkConnector(GroupRuntime group, FlowRuntime flow) {
-        Optional<ConnectorDescriptor> descriptor = ctx.getConnectorCatalogService().findLatestConnector(flow.technology);
+        // A flow sends with the connector and settings of its output
+        FlowCommandHandler.ConnectorTarget target = ctx.getServer().flowCommandHandler.connectorTarget(flow);
+        String where = target.output() == null ? "" : " of output '" + target.output().getName() + "'";
+        Optional<ConnectorDescriptor> descriptor = ctx.getConnectorCatalogService().findLatestConnector(target.technology());
         if (descriptor.isEmpty()) {
             return Optional.of(new StartProblem(StartProblem.Kind.CONNECTOR_NOT_INSTALLED, group.name, flow.name,
-                "Connector '" + flow.technology + "' is not installed", null));
+                "Connector '" + target.technology() + "'" + where + " is not installed", null));
         }
         try {
-            ConnectorConfig.resolve(descriptor.get().fieldDefinitions(), FlowCommandHandler.sessionConfig(flow));
+            ConnectorConfig.resolve(descriptor.get().fieldDefinitions(), target.config());
             return Optional.empty();
         } catch (ConnectorConfigException e) {
             return Optional.of(new StartProblem(StartProblem.Kind.INVALID_CONNECTOR_CONFIG, group.name, flow.name,
-                "Invalid " + descriptor.get().getDisplayName() + " settings: " + String.join("; ", e.getErrors()), null));
+                "Invalid " + descriptor.get().getDisplayName() + " settings" + where + ": " + String.join("; ", e.getErrors()), null));
         }
     }
 
@@ -185,8 +188,10 @@ public class SystemCommandHandler implements CommandHandler {
         if (cause instanceof InvalidVariableConfigException) {
             return new StartProblem(StartProblem.Kind.INVALID_VARIABLE, group, null, e.getMessage(), null);
         }
-        if (e instanceof IllegalStateException && cause instanceof IllegalArgumentException reference) {
-            return new StartProblem(StartProblem.Kind.BROKEN_REFERENCE, group, null, reference.getMessage(), null);
+        if (e instanceof IllegalStateException && cause instanceof IllegalArgumentException
+                && e.getMessage() != null && e.getMessage().startsWith(FlowCommandHandler.BROKEN_REFERENCE)) {
+            return new StartProblem(StartProblem.Kind.BROKEN_REFERENCE, group, null,
+                e.getMessage().substring(FlowCommandHandler.BROKEN_REFERENCE.length()), null);
         }
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         StartProblem.Kind kind = message.startsWith("Invalid item reference")

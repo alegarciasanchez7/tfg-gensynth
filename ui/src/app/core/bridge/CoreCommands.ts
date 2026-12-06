@@ -1,6 +1,6 @@
 import { bridge } from '../bridge';
 import type { OpenOutputFolderResponsePayload, OutputFolderResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload } from '../types';
-import type { Group, ProjectSettings, Variable } from '../../types';
+import type { Group, MonitorTarget, ProjectSettings, SharedOutput, Variable } from '../../types';
 
 export const CoreCommands = {
   // System
@@ -16,18 +16,34 @@ export const CoreCommands = {
   startGroup: (groupId: string) => bridge.send('START_GROUP', { groupId }),
   stopGroup: (groupId: string) => bridge.send('STOP_GROUP', { groupId }),
   pauseGroup: (groupId: string) => bridge.send('PAUSE_GROUP', { groupId }),
-  createGroup: (config: { name: string; threads?: number; outputMode?: string; sequentialOrder?: string }) =>
+  createGroup: (config: { name: string; threads?: number; outputMode?: string; sequentialOrder?: string; startDelayTicks?: number }) =>
     bridge.send('CREATE_GROUP', config),
   deleteGroup: (groupId: string) => bridge.send('DELETE_GROUP', { groupId }),
-  updateGroup: (config: { groupId: string; name?: string; threads?: number; outputMode?: string; sequentialOrder?: string; flowIds?: string[] }) =>
+  updateGroup: (config: { groupId: string; name?: string; threads?: number; outputMode?: string; sequentialOrder?: string; flowIds?: string[]; startDelayTicks?: number }) =>
     bridge.send('UPDATE_GROUP_CONFIG', config),
+  /** Changes the order of the groups at once; groups not listed keep their order after them. */
+  reorderGroups: (groupIds: string[]) => bridge.send('REORDER_GROUPS', { groupIds }),
 
   // Flows
-  createFlow: (config: { groupId: string; name: string; technology: string; host: string; port: number }) =>
+  createFlow: (config: { groupId: string; name: string; technology: string; host: string; port: number; outputId?: string | null }) =>
     bridge.send('CREATE_FLOW', config),
   deleteFlow: (flowId: string, groupId: string) => bridge.send('DELETE_FLOW', { flowId, groupId }),
   updateFlow: (config: { flowId: string; groupId: string; [key: string]: unknown }) =>
     bridge.send('UPDATE_FLOW_CONFIG', config),
+
+  // Outputs
+  createOutput: (config: { name: string; technology: string; connectorConfig?: Record<string, unknown>; outputId?: string }) =>
+    bridge.send('CREATE_OUTPUT', config),
+  updateOutput: (config: { outputId: string; name?: string; technology?: string; connectorConfig?: Record<string, unknown> }) =>
+    bridge.send('UPDATE_OUTPUT', config),
+  /** Refused with OUTPUT_IN_USE (the flows in the error details) while flows use the output. */
+  deleteOutput: (outputId: string) => bridge.send('DELETE_OUTPUT', { outputId }),
+
+  // Live monitor of an output or a flow
+  subscribeOutputMonitor: (target: MonitorTarget) => bridge.send('SUBSCRIBE_OUTPUT_MONITOR', target),
+  unsubscribeOutputMonitor: (target: MonitorTarget) => bridge.send('UNSUBSCRIBE_OUTPUT_MONITOR', target),
+  /** Opens the file the output (or the flow's File Output) writes; the Core picks the path. */
+  openOutputFile: (target: MonitorTarget) => bridge.send<'OPEN_OUTPUT_FILE', { path?: string }>('OPEN_OUTPUT_FILE', target),
 
   // Variables
   createVariable: (config: { name: string; type: string; scope: 'global' | 'group' | 'local'; config?: Record<string, unknown> }) =>
@@ -53,13 +69,13 @@ export const CoreCommands = {
     bridge.send<'UNINSTALL_PLUGIN', PluginInstallResultPayload>('UNINSTALL_PLUGIN', { pluginId, pluginVersion }),
 
   // State management
-  importState: (groups: Group[], variables: Variable[], settings?: ProjectSettings) =>
-    bridge.send('IMPORT_STATE', settings ? { groups, variables, settings } : { groups, variables }),
+  importState: (groups: Group[], variables: Variable[], settings?: ProjectSettings, outputs: SharedOutput[] = []) =>
+    bridge.send('IMPORT_STATE', settings ? { groups, variables, settings, outputs } : { groups, variables, outputs }),
   exportState: (filePath: string) =>
     bridge.send<'EXPORT_STATE', StateFileResponsePayload>('EXPORT_STATE', { filePath }),
 
   // Project settings
-  updateSettings: (settings: ProjectSettings) => bridge.send('UPDATE_SETTINGS', settings),
+  updateSettings: (settings: Partial<ProjectSettings>) => bridge.send('UPDATE_SETTINGS', settings),
 
   // Preferences of this computer
   updateOutputFolder: (path: string | null) =>
@@ -74,6 +90,8 @@ export const CoreCommands = {
 
   // Desktop specific
   pickDirectory: () => bridge.send('PICK_DIRECTORY'),
+  /** Answers CLOSE_REQUESTED: true closes the window, false says the user is being asked. */
+  closeWindow: (confirmed: boolean) => bridge.send('CLOSE_WINDOW', { confirmed }),
 
   // Cloning
   cloneGroup: (groupId: string, count: number, namingPattern?: string) => bridge.send('CLONE_GROUP', { groupId, count, namingPattern }),

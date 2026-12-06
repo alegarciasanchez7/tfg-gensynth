@@ -3,9 +3,9 @@
  * Handles serialization/deserialization of project state to/from local files
  */
 
-import { Group, Variable, Flow, ProjectSettings } from '../types';
+import { Group, Variable, Flow, ProjectSettings, SharedOutput } from '../types';
 import { normalizeProjectSettings } from './tickSettings';
-import { normalizeOutputMode, normalizeSequentialOrder } from './outputMode';
+import { normalizeOutputMode, normalizeSequentialOrder, normalizeStartDelay } from './outputMode';
 import { randomUUID } from './randomId';
 import { normalizeConnectionStatus, normalizeGroupStatus } from './entityStatus';
 import { legacyFlowFields, legacyGroupFields } from './legacyFields';
@@ -29,6 +29,8 @@ export interface ProjectSnapshot {
   groups: Group[];
   variables: Variable[];
   settings: ProjectSettings;
+  /** Outputs; projects older than 0.6.2 have none. */
+  outputs: SharedOutput[];
 }
 
 /**
@@ -111,7 +113,29 @@ export function normalizeFlowFromSnapshot(flow: Partial<Flow>): Flow {
     format: flow.format,
     connectorConfig: flow.connectorConfig,
     connectorVersion: flow.connectorVersion,
+    outputId: typeof flow.outputId === 'string' && flow.outputId ? flow.outputId : null,
   };
+}
+
+/**
+ * The outputs of a project file; an entry without id, name or connector is left out
+ * (its flows then show that their output does not exist).
+ */
+export function normalizeOutputsFromSnapshot(outputs: unknown): SharedOutput[] {
+  if (!Array.isArray(outputs)) return [];
+  return outputs.flatMap((raw: unknown) => {
+    const output = (raw ?? {}) as Partial<SharedOutput>;
+    if (typeof output.id !== 'string' || typeof output.name !== 'string' || typeof output.technology !== 'string') {
+      return [];
+    }
+    const config = output.connectorConfig;
+    return [{
+      id: output.id,
+      name: output.name,
+      technology: output.technology,
+      connectorConfig: config && typeof config === 'object' && !Array.isArray(config) ? config : {},
+    }];
+  });
 }
 
 /**
@@ -128,6 +152,7 @@ export function normalizeGroupFromSnapshot(group: Partial<Group>): Group {
     threads: typeof legacy.threads === 'number' ? legacy.threads : 1,
     outputMode: normalizeOutputMode(group.outputMode),
     sequentialOrder: normalizeSequentialOrder(group.sequentialOrder),
+    startDelayTicks: normalizeStartDelay(group.startDelayTicks),
     expanded: group.expanded ?? false,
     enabled: group.enabled ?? true,
     // Ensure flows is an array and normalize each flow
@@ -154,7 +179,12 @@ export function normalizeVariableFromSnapshot(variable: Partial<Variable>): Vari
 /**
  * Serialize current state to a project snapshot
  */
-export function createProjectSnapshot(groups: Group[], variables: Variable[], settings: ProjectSettings): ProjectSnapshot {
+export function createProjectSnapshot(
+  groups: Group[],
+  variables: Variable[],
+  settings: ProjectSettings,
+  outputs: SharedOutput[] = [],
+): ProjectSnapshot {
   return {
     format: PROJECT_FORMAT_ID,
     version: PROJECT_FORMAT_VERSION,
@@ -162,6 +192,7 @@ export function createProjectSnapshot(groups: Group[], variables: Variable[], se
     groups,
     variables,
     settings,
+    outputs,
   };
 }
 
@@ -240,6 +271,7 @@ function parseProjectSnapshot(content: string): ProjectSnapshot {
     groups: snapshot.groups.map(normalizeGroupFromSnapshot),
     variables: snapshot.variables.map(normalizeVariableFromSnapshot),
     settings: normalizeProjectSettings((snapshot as { settings?: unknown }).settings),
+    outputs: normalizeOutputsFromSnapshot((snapshot as { outputs?: unknown }).outputs),
   };
 }
 

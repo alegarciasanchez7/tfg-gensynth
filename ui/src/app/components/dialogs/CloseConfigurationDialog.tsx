@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, FilePlus, FolderOpen } from 'lucide-react';
+import { AlertTriangle, FilePlus, FolderOpen, Power } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -9,7 +9,7 @@ import {
   DialogFooter,
 } from '../ui/dialog';
 
-export type CloseConfigurationReason = 'new' | 'load';
+export type CloseConfigurationReason = 'new' | 'load' | 'quit';
 
 interface CloseConfigurationDialogProps {
   isOpen: boolean;
@@ -33,11 +33,18 @@ const COPY: Record<CloseConfigurationReason, { title: string; action: string; co
     action: 'to open another one',
     confirmLabel: 'Open',
   },
+  quit: {
+    title: 'Close GenSynth',
+    action: 'and GenSynth will close',
+    confirmLabel: 'Close',
+  },
 };
 
+const ICONS = { new: FilePlus, load: FolderOpen, quit: Power } as const;
+
 /**
- * Confirms closing the current configuration file before creating a new one or opening another,
- * offering to save first when there are unsaved changes.
+ * Confirms closing the current configuration file before creating a new one, opening another or
+ * closing the application, offering to save first when there are unsaved changes.
  */
 export function CloseConfigurationDialog({
   isOpen,
@@ -49,7 +56,7 @@ export function CloseConfigurationDialog({
 }: Readonly<CloseConfigurationDialogProps>) {
   const [isBusy, setIsBusy] = useState(false);
   const copy = COPY[reason];
-  const Icon = reason === 'new' ? FilePlus : FolderOpen;
+  const Icon = ICONS[reason];
 
   const handleConfirm = async (saveFirst: boolean) => {
     setIsBusy(true);

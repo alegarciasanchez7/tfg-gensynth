@@ -175,6 +175,13 @@ public final class AppPaths {
     }
 
     /**
+     * @return folder of the log files of the desktop application and of the command line
+     */
+    public Path logsDir() {
+        return dataHome.resolve("logs");
+    }
+
+    /**
      * @return folder where the output folders of each session are created
      */
     public Path outputsHome() {

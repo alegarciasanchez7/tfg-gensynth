@@ -11,6 +11,7 @@ export const mockGroups: Group[] = [
     threads: 4,
     outputMode: 'parallel',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [
@@ -74,6 +75,7 @@ export const mockGroups: Group[] = [
     threads: 2,
     outputMode: 'sequential',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: false,
     enabled: true,
     flows: [
@@ -120,6 +122,7 @@ export const mockGroups: Group[] = [
     threads: 8,
     outputMode: 'parallel',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: false,
     enabled: true,
     flows: [
@@ -372,7 +375,7 @@ export const mockConnectorCatalog: ConnectorPluginDescriptor[] = [
     pluginId: 'file',
     displayName: 'File Output',
     pluginVersion: '1.0.0',
-    description: 'Writes the messages of the flow to a local file.',
+    description: 'Writes the messages of its flows to a local file.',
     apiVersion: '1.0',
     external: false,
     fields: [

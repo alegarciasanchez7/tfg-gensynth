@@ -15,6 +15,7 @@ import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 /**
  * Main window of the Gen-Synth Desktop application.
@@ -24,6 +25,46 @@ public class MainFrame extends JFrame {
     private static final Logger logger = LoggerFactory.getLogger(MainFrame.class);
     private static final AtomicReference<MainFrame> activeFrame = new AtomicReference<>();
     private static volatile boolean restarting = false;
+    /**
+     * Asked when the user closes the window: true when the UI was asked to confirm (it closes the
+     * window itself with {@link #closeWindow()}), false to close at once. Null closes at once.
+     */
+    private static final AtomicReference<BooleanSupplier> closeRequestHandler = new AtomicReference<>();
+    /** Told each time the interface finishes loading in the window; null when nobody listens. */
+    private static final AtomicReference<Runnable> pageLoadedHandler = new AtomicReference<>();
+
+    /**
+     * Sets who decides whether the window closes at once or after the UI confirms it (for example
+     * because the project has unsaved changes).
+     *
+     * @param handler returns true when the UI was asked and will close the window itself
+     */
+    public static void setCloseRequestHandler(BooleanSupplier handler) {
+        closeRequestHandler.set(handler);
+    }
+
+    /**
+     * Sets who is told each time the interface finishes loading in the window, the sign that the
+     * embedded browser works.
+     *
+     * @param handler called from the browser's thread after each load of the interface
+     */
+    public static void setPageLoadedHandler(Runnable handler) {
+        pageLoadedHandler.set(handler);
+    }
+
+    /**
+     * Closes the open window and ends the application (unless it is restarting), on the Swing
+     * thread. Called once the UI confirmed the close.
+     */
+    public static void closeWindow() {
+        SwingUtilities.invokeLater(() -> {
+            MainFrame frame = activeFrame.get();
+            if (frame != null) {
+                frame.closeNow();
+            }
+        });
+    }
 
     public static void setRestarting(boolean value) {
         restarting = value;
@@ -123,20 +164,32 @@ public class MainFrame extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                logger.info("Closing MainFrame...");
-                if (browser != null) {
-                    try {
-                        browser.close(true);
-                    } catch (Exception ex) {
-                        logger.warn("Error closing CEF browser: {}", ex.getMessage());
-                    }
+                // The UI may have unsaved changes: it asks the user and closes the window itself
+                BooleanSupplier handler = closeRequestHandler.get();
+                if (handler != null && handler.getAsBoolean()) {
+                    logger.info("Close requested: waiting for the UI to confirm");
+                    return;
                 }
-                dispose();
-                if (!restarting) {
-                    System.exit(0);
-                }
+                closeNow();
             }
         });
+    }
+
+    /** Closes the browser and the window, and ends the application unless it is restarting. */
+    private void closeNow() {
+        logger.info("Closing MainFrame...");
+        activeFrame.compareAndSet(this, null);
+        if (browser != null) {
+            try {
+                browser.close(true);
+            } catch (Exception ex) {
+                logger.warn("Error closing CEF browser: {}", ex.getMessage());
+            }
+        }
+        dispose();
+        if (!restarting) {
+            System.exit(0);
+        }
     }
 
     private void setupBridgeInjection() {
@@ -175,6 +228,14 @@ public class MainFrame extends JFrame {
                         "  } " +
                         "};";
                     browser.executeJavaScript(script, frame.getURL(), 0);
+                }
+            }
+
+            @Override
+            public void onLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) {
+                Runnable handler = pageLoadedHandler.get();
+                if (frame.isMain() && handler != null) {
+                    handler.run();
                 }
             }
         });

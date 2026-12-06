@@ -3,6 +3,7 @@ package com.gensynth.core.cli;
 import com.gensynth.core.api.IDesktopLauncher;
 import com.gensynth.core.api.IPluginInstaller;
 import com.gensynth.core.api.ISimulationManager;
+import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.StartProblem;
@@ -47,6 +48,7 @@ public class CliShell {
         {"tick <id|all> [value]", "Show or change the tick: 500ms, 2s, 1m or fast"},
         {"metrics [id|all]", "Live totals, one simulation, or every simulation"},
         {"list", "Show the simulations of this session"},
+        {"output [folder|default]", "Show or change where the next simulations write their files"},
         {"plugins", "Show the connectors, included and imported"},
         {"plugins add <file.jar>", "Import a connector plugin (as Import plugin in the app)"},
         {"plugins remove <id>", "Remove an imported connector plugin"},
@@ -255,6 +257,7 @@ public class CliShell {
                 case "tick" -> tick(args);
                 case "metrics" -> metrics(args);
                 case "list" -> list(args);
+                case "output" -> output(args);
                 case "plugins" -> plugins(args);
                 case "clear" -> clear(args);
                 case "help" -> help();
@@ -540,6 +543,29 @@ public class CliShell {
                 + theme.paint(String.format("%7d", s.errors()), s.errors() > 0 ? CliTheme.ERROR : CliTheme.PLAIN)
                 + "  " + s.configFile());
         }
+    }
+
+    /**
+     * Shows the folder where each start creates its output folder, or changes it: a folder (created
+     * when missing) or {@code default}. Saved as the desktop application's Output folder setting.
+     */
+    private void output(List<String> args) {
+        if (args.size() > 1) {
+            throw new IllegalArgumentException("Usage: output | output <folder> | output default");
+        }
+        if (args.isEmpty()) {
+            OutputFolderInfo folder = manager.outputFolder();
+            out.println("Output folder: " + folder.path() + (folder.custom() ? "" : " (default)"));
+            out.println("    Each start creates its own folder inside it (OUTPUT_FILES_<date>_sim<id>).");
+            return;
+        }
+        boolean toDefault = "default".equalsIgnoreCase(args.get(0));
+        OutputFolderInfo folder = manager.changeOutputFolder(
+            toDefault ? null : resolvePath(args.get(0), workingDir, userHome));
+        out.println(theme.paint(toDefault ? "Output folder set back to the default: " : "Output folder set to ",
+                CliTheme.SUCCESS) + folder.path());
+        out.println("    The next simulations write there; running ones keep their folder."
+            + " The desktop application uses it too.");
     }
 
     private void help() {

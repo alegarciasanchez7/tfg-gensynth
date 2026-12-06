@@ -8,7 +8,11 @@ import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.DevicePreferences;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.core.flow.TemplateEngine;
+import com.gensynth.core.model.OutputMode;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
+import com.gensynth.core.connectors.runtime.SharedSessionRegistry;
+import com.gensynth.core.ws.runtime.OutputMonitor;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.persistence.StateRepository;
 import com.gensynth.core.ws.runtime.GroupRuntime;
@@ -40,6 +44,27 @@ public class BridgeContext {
 
     public Map<String, GroupRuntime> getGroupsById() {
         return server.groupsById;
+    }
+
+    /**
+     * @return the last messages of every flow, for the live monitor
+     */
+    public OutputMonitor getOutputMonitor() {
+        return server.outputMonitor;
+    }
+
+    /**
+     * @return the open connector sessions of the outputs
+     */
+    public SharedSessionRegistry getSharedSessions() {
+        return server.sharedSessions;
+    }
+
+    /**
+     * @return the shared outputs of the project, by id, in their order (guarded by the state lock)
+     */
+    public Map<String, SharedOutput> getOutputsById() {
+        return server.outputsById;
     }
 
     public Map<String, Variable> getVariablesById() {
@@ -150,21 +175,31 @@ public class BridgeContext {
     }
 
     /**
-     * Returns the current project settings. The tick clock is the single source of truth.
+     * Returns the current project settings. The tick clock is the single source of truth for the
+     * tick.
      *
      * @return the current project settings
      */
     public ProjectSettings getProjectSettings() {
-        return new ProjectSettings(server.tickClock.getSettings());
+        return new ProjectSettings(server.tickClock.getSettings(), server.groupsMode);
     }
 
     /**
-     * Applies project settings to the runtime (reschedules the tick clock live if running).
+     * Applies project settings to the runtime (reschedules the tick clock live if running; the
+     * groups mode applies from the next tick).
      *
      * @param settings the settings to apply
      */
     public void applyProjectSettings(ProjectSettings settings) {
         server.tickClock.applySettings(settings.tick());
+        server.groupsMode = settings.groupsMode();
+    }
+
+    /**
+     * @return how the groups run relative to each other on each tick (project setting)
+     */
+    public OutputMode getGroupsMode() {
+        return server.groupsMode;
     }
 
     public long getSystemStartedAt() {

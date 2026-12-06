@@ -74,6 +74,26 @@ public class DesktopLauncherTest {
     }
 
     @Test
+    public void onMacOsTheSourceBuildAddsWhatTheEmbeddedBrowserNeeds() {
+        String javaHome = Paths.get("jdk").toAbsolutePath().toString();
+        String alreadyThere = DesktopLauncher.MAC_JCEF_OPTIONS.get(0);
+
+        List<String> mac = DesktopLauncher.command(null, "Mac OS X", javaHome, List.of(alreadyThere, "-Xmx512m"),
+            "classes:libs", null, null);
+
+        List<String> expected = new ArrayList<>(NOHUP);
+        expected.add(Paths.get(javaHome, "bin", "java").toString());
+        expected.addAll(List.of(alreadyThere, "-Xmx512m"));
+        expected.addAll(DesktopLauncher.MAC_JCEF_OPTIONS.subList(1, DesktopLauncher.MAC_JCEF_OPTIONS.size()));
+        expected.addAll(List.of("-cp", "classes:libs", "com.gensynth.core.App", "--desktop"));
+        assertEquals(expected, mac);
+
+        // Not on the other systems, whose Java has no such packages
+        List<String> linux = DesktopLauncher.command(null, "Linux", javaHome, List.of(), "classes:libs", null, null);
+        assertTrue(DesktopLauncher.MAC_JCEF_OPTIONS.stream().noneMatch(linux::contains));
+    }
+
+    @Test
     public void theDesktopLauncherIsFoundThroughALink() throws Exception {
         // On Linux the command line is reached through /usr/bin/gensynth, a link
         Path bin = temp.newFolder("opt", "gensynth", "bin").toPath();
