@@ -2,6 +2,7 @@ package com.gensynth.core.cli;
 
 import com.gensynth.core.config.DevicePreferences;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
+import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.StartProblem;
@@ -165,11 +166,11 @@ public class SimulationManagerTest {
     public void simulationsWriteToTheirOwnOutputFolderUntilStopped() throws Exception {
         manager.start(project("a.gsynth"));
         manager.start(project("b.gsynth"));
-        Path fileOfFirst = outputs.resolve("OUTPUT_sim1").resolve("Sensors").resolve("Temperature.txt");
-        Path fileOfSecond = outputs.resolve("OUTPUT_sim2").resolve("Sensors").resolve("Temperature.txt");
-
         waitForMessages(1, 5);
         waitForMessages(2, 5);
+        // File Output adds the date to the file name
+        Path fileOfFirst = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim1"), "Temperature", ".txt");
+        Path fileOfSecond = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim2"), "Temperature", ".txt");
         // The rate of the last second is measured by the background tasks of the engine
         eventually().until(() -> manager.list().get(0).messagesPerSecond() > 0);
         assertTrue(manager.list().get(0).ticksPerSecond() > 0);
@@ -204,7 +205,7 @@ public class SimulationManagerTest {
         assertEquals(StartProblem.Kind.CONNECTOR_NOT_INSTALLED, problem.kind());
         assertEquals("Sensors", problem.group());
         assertEquals("Temperature", problem.flow());
-        assertTrue(problem.message(), problem.message().contains("'nope' is not installed"));
+        assertTrue(problem.message(), problem.message().contains("Connector 'nope' of output 'Temperature' is not installed"));
     }
 
     @Test
@@ -283,6 +284,35 @@ public class SimulationManagerTest {
         DevicePreferences.inFolder(stateDir.toString()).setOutputFolder(file.resolve("results"));
         assertEquals(defaultFolder.toAbsolutePath(), Paths.get(folders.newSession(warnings::add)).getParent());
         assertEquals(1, warnings.size());
+    }
+
+    @Test
+    public void outputFolderIsChangedAndSavedForTheDesktopApplication() throws Exception {
+        Path stateDir = temp.newFolder("state").toPath();
+        Path defaultFolder = temp.newFolder("default").toPath();
+        Path chosen = temp.getRoot().toPath().resolve("chosen");
+        SimulationManager withPreferences = new SimulationManager(ConnectorCatalogService::new,
+            SimulationManager.preferredOutputFolders(stateDir.resolve(DevicePreferences.FILE_NAME), defaultFolder));
+        try {
+            assertEquals(new OutputFolderInfo(defaultFolder.toAbsolutePath(), defaultFolder.toAbsolutePath(), false),
+                withPreferences.outputFolder());
+
+            OutputFolderInfo changed = withPreferences.changeOutputFolder(chosen);
+
+            assertEquals(new OutputFolderInfo(chosen, defaultFolder.toAbsolutePath(), true), changed);
+            assertEquals(java.util.Optional.of(chosen), DevicePreferences.inFolder(stateDir.toString()).outputFolder());
+            SimulationSnapshot started = withPreferences.start(project("a.gsynth"));
+            assertEquals(chosen, Paths.get(started.outputDir()).getParent());
+
+            Path relative = Paths.get("relative");
+            assertThrows(IllegalArgumentException.class, () -> withPreferences.changeOutputFolder(relative));
+            assertEquals(chosen, withPreferences.outputFolder().path());
+
+            assertFalse(withPreferences.changeOutputFolder(null).custom());
+            assertTrue(DevicePreferences.inFolder(stateDir.toString()).outputFolder().isEmpty());
+        } finally {
+            withPreferences.shutdown();
+        }
     }
 
     @Test

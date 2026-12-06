@@ -97,6 +97,8 @@ export function FlowItem({
   // The badge already shows the technology, so a "Kafka · topic" name (mock data) drops that
   // prefix; any other name, even one containing "·", is shown as typed
   const techPrefix = `${flow.technology} · `;
+  // The output the flow sends to (its connector when the output is missing)
+  const output = flow.outputId ? state?.outputs?.find((candidate) => candidate.id === flow.outputId) : undefined;
   const displayName = flow.name.startsWith(techPrefix) ? flow.name.slice(techPrefix.length) : flow.name;
 
   const handleDeleteConfirm = async () => {
@@ -113,57 +115,118 @@ export function FlowItem({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelect(groupId, flow.id)}
-      onKeyDown={(e) => {
-        // Only the row itself: keys pressed on its menu button or menu items bubble up here too
-        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-        e.preventDefault();
-        onSelect(groupId, flow.id);
-      }}
-      className={`w-full text-left px-3 py-2 flex flex-col gap-1 border-l-2 transition-all cursor-pointer ${
+      className={`relative w-full border-l-2 transition-all ${
         selected
           ? 'bg-violet-500/10 border-l-violet-500'
           : 'border-l-transparent hover:bg-violet-500/5 hover:border-l-violet-400/60'
       }`}
     >
-      {/* Row 1: tech badge + name + lock */}
-      <div className={`flex items-center gap-1.5 transition-opacity ${!flow.enabled ? 'opacity-40' : ''}`}>
-        <span
-          className={`inline-flex h-4 w-4 items-center justify-center rounded border ${
-            selected
-              ? 'border-violet-500/40 text-violet-500 bg-violet-500/10'
-              : 'border-[var(--c-br1)] text-violet-400 bg-[var(--c-bg1)]'
-          }`}
-          title="Flow"
-        >
-          <Radio size={9} />
-        </span>
-        <span
-          className={`flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] border ${
-            selected
-              ? 'border-violet-500/40 text-violet-500 bg-violet-500/10'
-              : 'border-[var(--c-br1)] text-[var(--c-tx3)] bg-[var(--c-bg1)]'
-          }`}
-          style={{ fontFamily: 'JetBrains Mono, monospace' }}
-        >
-          {techIcon[flow.technology] ?? <Layers size={9} />}
-          <span className="ml-0.5">{flow.technology}</span>
-        </span>
-        <span
-          className={`text-[11px] truncate ${selected ? 'text-[var(--c-tx1)]' : 'text-[var(--c-tx3)]'}`}
-          style={{ fontFamily: 'JetBrains Mono, monospace' }}
-        >
-          {displayName}
-        </span>
-        {isDirty && <span className="text-amber-400 font-bold text-xs" title="Unsaved changes">*</span>}
+      {/* The row selects the flow; its menu sits beside it, as a button cannot hold another */}
+      <button
+        type="button"
+        onClick={() => onSelect(groupId, flow.id)}
+        className="w-full text-left px-3 py-2 pr-9 flex flex-col gap-1 cursor-pointer text-[11px] font-normal"
+      >
+        {/* Row 1: tech badge + name */}
+        <div className={`flex items-center gap-1.5 transition-opacity ${!flow.enabled ? 'opacity-40' : ''}`}>
+          <span
+            className={`inline-flex h-4 w-4 items-center justify-center rounded border ${
+              selected
+                ? 'border-violet-500/40 text-violet-500 bg-violet-500/10'
+                : 'border-[var(--c-br1)] text-violet-400 bg-[var(--c-bg1)]'
+            }`}
+            title="Flow"
+          >
+            <Radio size={9} />
+          </span>
+          <span
+            className={`flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] border ${
+              selected
+                ? 'border-violet-500/40 text-violet-500 bg-violet-500/10'
+                : 'border-[var(--c-br1)] text-[var(--c-tx3)] bg-[var(--c-bg1)]'
+            }`}
+            style={{ fontFamily: 'JetBrains Mono, monospace' }}
+          >
+            {output ? (
+              <span className="block max-w-[7rem] truncate whitespace-nowrap text-cyan-600 dark:text-cyan-400" title={`Sends to the output "${output.name}"`}>
+                → {output.name}
+              </span>
+            ) : (
+              <>
+                {techIcon[flow.technology] ?? <Layers size={9} />}
+                <span className="ml-0.5">{flow.technology}</span>
+              </>
+            )}
+          </span>
+          <span
+            className={`text-[11px] truncate ${selected ? 'text-[var(--c-tx1)]' : 'text-[var(--c-tx3)]'}`}
+            style={{ fontFamily: 'JetBrains Mono, monospace' }}
+          >
+            {displayName}
+          </span>
+          {isDirty && <span className="text-amber-400 font-bold text-xs" title="Unsaved changes">*</span>}
 
+        </div>
+
+        {/* Row 2: status dot + live metrics (msg/s · sent · fails · dropped) + error */}
+        <div
+          className={`flex flex-wrap items-center gap-x-1.5 pl-0.5 text-[10px] transition-opacity [&>span]:whitespace-nowrap ${!flow.enabled ? 'opacity-40' : ''}`}
+          style={{ fontFamily: 'JetBrains Mono, monospace' }}
+          data-testid="flow-metrics"
+        >
+          <StatusDot status={flow.connectionStatus} />
+          <span className={connCfg} title="Messages sent per second">
+            {formatRate(liveMetrics?.throughput ?? 0)} <span className="text-[var(--c-tx4)]">msg/s</span>
+          </span>
+          <span className="text-[var(--c-tx5)]">·</span>
+          <span className="text-[var(--c-tx2)]" title="Messages sent (publish completed without error)">
+            {formatCount(liveMetrics?.sent ?? 0)} <span className="text-[var(--c-tx4)]">sent</span>
+          </span>
+          <span className="text-[var(--c-tx5)]">·</span>
+          <span
+            className={fails > 0 ? 'text-red-600 dark:text-red-400' : 'text-[var(--c-tx2)]'}
+            title="Messages that could not be sent (generation or publish error)"
+          >
+            {formatCount(fails)} <span className="text-[var(--c-tx4)]">fails</span>
+          </span>
+          {dropped > 0 && (
+            <>
+              <span className="text-[var(--c-tx5)]">·</span>
+              <span className="text-amber-600 dark:text-amber-400" title="Generated but lost on purpose (event loss)">
+                {formatCount(dropped)} <span className="text-[var(--c-tx4)]">dropped</span>
+              </span>
+            </>
+          )}
+          {flow.hasError && (
+            <AlertTriangle size={10} className="text-red-500 ml-auto" />
+          )}
+        </div>
+
+        {/* Row 3: Variables referenced in the template */}
+        {usedVars.length > 0 && (
+          <div className="flex flex-wrap gap-x-1.5 gap-y-0.5 pl-0.5 pt-0.5">
+            {usedVars.map((v, idx) => (
+              <span
+                key={v.key}
+                className={`text-[9px] ${scopeVarColor[v.scope] ?? scopeVarColor.global}`}
+                style={{ fontFamily: 'JetBrains Mono, monospace' }}
+                title={`${v.scope} · {{${v.scope}.${v.name}}}`}
+              >
+                {v.name}{idx < usedVars.length - 1 && <span className="text-[var(--c-tx5)] ml-0.5">,</span>}
+              </span>
+            ))}
+          </div>
+        )}
+      </button>
+
+      <div className="absolute right-2 top-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
+              type="button"
+              aria-label={`Actions for flow ${flow.name}`}
               onClick={(e) => e.stopPropagation()}
-              className="ml-auto p-1 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-black/10 transition-colors"
+              className="p-1 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-black/10 transition-colors"
             >
               <MoreVertical size={14} />
             </button>
@@ -202,74 +265,24 @@ export function FlowItem({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-
-        <CloneDialog
-          isOpen={isCloneOpen}
-          onOpenChange={setIsCloneOpen}
-          onConfirm={(count, pattern) => onClone(groupId, flow.id, count, pattern)}
-          title="Clone Flow"
-          itemName={flow.name}
-          existingNames={siblingNames}
-        />
-
-        <ConfirmDeleteDialog
-          open={isDeleteConfirmOpen}
-          onOpenChange={setIsDeleteConfirmOpen}
-          title="Delete flow"
-          description={`This will permanently delete flow "${flow.name}". This action cannot be undone.`}
-          onConfirm={handleDeleteConfirm}
-        />
       </div>
 
-      {/* Row 2: status dot + live metrics (msg/s · sent · fails · dropped) + error */}
-      <div
-        className={`flex flex-wrap items-center gap-x-1.5 pl-0.5 text-[10px] transition-opacity [&>span]:whitespace-nowrap ${!flow.enabled ? 'opacity-40' : ''}`}
-        style={{ fontFamily: 'JetBrains Mono, monospace' }}
-        data-testid="flow-metrics"
-      >
-        <StatusDot status={flow.connectionStatus} />
-        <span className={connCfg} title="Messages sent per second">
-          {formatRate(liveMetrics?.throughput ?? 0)} <span className="text-[var(--c-tx4)]">msg/s</span>
-        </span>
-        <span className="text-[var(--c-tx5)]">·</span>
-        <span className="text-[var(--c-tx2)]" title="Messages sent (publish completed without error)">
-          {formatCount(liveMetrics?.sent ?? 0)} <span className="text-[var(--c-tx4)]">sent</span>
-        </span>
-        <span className="text-[var(--c-tx5)]">·</span>
-        <span
-          className={fails > 0 ? 'text-red-600 dark:text-red-400' : 'text-[var(--c-tx2)]'}
-          title="Messages that could not be sent (generation or publish error)"
-        >
-          {formatCount(fails)} <span className="text-[var(--c-tx4)]">fails</span>
-        </span>
-        {dropped > 0 && (
-          <>
-            <span className="text-[var(--c-tx5)]">·</span>
-            <span className="text-amber-600 dark:text-amber-400" title="Generated but lost on purpose (event loss)">
-              {formatCount(dropped)} <span className="text-[var(--c-tx4)]">dropped</span>
-            </span>
-          </>
-        )}
-        {flow.hasError && (
-          <AlertTriangle size={10} className="text-red-500 ml-auto" />
-        )}
-      </div>
+      <CloneDialog
+        isOpen={isCloneOpen}
+        onOpenChange={setIsCloneOpen}
+        onConfirm={(count, pattern) => onClone(groupId, flow.id, count, pattern)}
+        title="Clone Flow"
+        itemName={flow.name}
+        existingNames={siblingNames}
+      />
 
-      {/* Row 3: Variables referenced in the template */}
-      {usedVars.length > 0 && (
-        <div className="flex flex-wrap gap-x-1.5 gap-y-0.5 pl-0.5 pt-0.5">
-          {usedVars.map((v, idx) => (
-            <span
-              key={v.key}
-              className={`text-[9px] ${scopeVarColor[v.scope] ?? scopeVarColor.global}`}
-              style={{ fontFamily: 'JetBrains Mono, monospace' }}
-              title={`${v.scope} · {{${v.scope}.${v.name}}}`}
-            >
-              {v.name}{idx < usedVars.length - 1 && <span className="text-[var(--c-tx5)] ml-0.5">,</span>}
-            </span>
-          ))}
-        </div>
-      )}
+      <ConfirmDeleteDialog
+        open={isDeleteConfirmOpen}
+        onOpenChange={setIsDeleteConfirmOpen}
+        title="Delete flow"
+        description={`This will permanently delete flow "${flow.name}". This action cannot be undone.`}
+        onConfirm={handleDeleteConfirm}
+      />
     </div>
   );
 }

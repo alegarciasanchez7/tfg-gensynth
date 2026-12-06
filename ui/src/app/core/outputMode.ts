@@ -24,6 +24,14 @@ export const SEQUENTIAL_ORDER_OPTIONS: readonly { value: SequentialOrder; label:
 ];
 
 /**
+ * Normalizes an untrusted start delay (files, older cores): a whole number of ticks, 0 or more;
+ * anything else is 0, like the Core.
+ */
+export function normalizeStartDelay(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : 0;
+}
+
+/**
  * Normalizes an untrusted sequential order (files, older cores): unknown or missing values
  * become "flow", like the Core.
  */

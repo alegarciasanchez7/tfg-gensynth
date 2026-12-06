@@ -2,6 +2,7 @@ package com.gensynth.core.persistence;
 
 import com.gensynth.core.model.GroupDefinition;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 
 import java.util.List;
@@ -85,10 +86,32 @@ public interface StateRepository {
      * @param targetFile Path where the state should be exported
      * @param groups List of groups to export
      * @param variables List of variables to export
+     * @param outputs Outputs to export
      * @param settings Project settings to export
      * @throws StateRepositoryException if export fails
      */
-    void exportState(java.nio.file.Path targetFile, List<GroupDefinition> groups, List<Variable> variables, ProjectSettings settings) throws StateRepositoryException;
+    void exportState(java.nio.file.Path targetFile, List<GroupDefinition> groups, List<Variable> variables,
+                     List<SharedOutput> outputs, ProjectSettings settings) throws StateRepositoryException;
+
+    /**
+     * Loads the outputs of the autosaved project.
+     *
+     * @return the outputs, in their order; empty when none were saved
+     * @throws StateRepositoryException if they cannot be read
+     */
+    default List<SharedOutput> loadOutputs() throws StateRepositoryException {
+        return List.of();
+    }
+
+    /**
+     * Saves the outputs of the project.
+     *
+     * @param outputs the outputs, in their order
+     * @throws StateRepositoryException if they cannot be written
+     */
+    default void saveOutputs(List<SharedOutput> outputs) throws StateRepositoryException {
+        // Repositories that keep nothing ignore them
+    }
 
     /**
      * Gets the root directory where state is persisted.

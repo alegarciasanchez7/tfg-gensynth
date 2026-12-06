@@ -38,7 +38,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'simulation',
     label: 'Simulation',
-    description: 'Global tick clock that sets the pace of message generation.',
+    description: 'Global tick clock that sets the pace of message generation, and how the groups run.',
     scope: 'project',
     icon: Timer,
     Section: TickSettingsSection,

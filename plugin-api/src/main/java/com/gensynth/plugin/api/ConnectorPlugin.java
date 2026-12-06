@@ -40,5 +40,7 @@ public interface ConnectorPlugin {
      * @return an open session used to send the flow's messages
      * @throws Exception if the connection cannot be opened (the flow is marked as failed)
      */
+    // Any exception on purpose: plugins pass on whatever their client library throws
+    @SuppressWarnings("java:S112")
     ConnectorSession connect(ConnectorConfig config, ConnectorContext context) throws Exception;
 }

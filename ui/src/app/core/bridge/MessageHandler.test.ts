@@ -175,6 +175,9 @@ describe('MessageHandler typed events', () => {
       expect(emit).toHaveBeenCalledWith(event, payload);
     }
 
+    handler.handleMessage(JSON.stringify({ type: 'CLOSE_REQUESTED', timestamp: 1 }));
+    expect(emit).toHaveBeenCalledWith('close-requested', {});
+
     handler.handleMessage(JSON.stringify({ type: 'FLOWS_METRICS', timestamp: 1, payload: { flows: [{ flowId: 'f1' }] } }));
     handler.handleMessage(JSON.stringify({ type: 'FLOWS_METRICS', timestamp: 1 }));
     expect(emit).toHaveBeenCalledWith('flows-metrics', [{ flowId: 'f1' }]);

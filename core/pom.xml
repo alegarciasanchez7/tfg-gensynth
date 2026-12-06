@@ -7,7 +7,7 @@
 
     <groupId>com.gensynth</groupId>
     <artifactId>core</artifactId>
-    <version>0.6.1</version>
+    <version>0.6.2</version>
     <packaging>jar</packaging>
 
     <name>Gen-Synth Core</name>
@@ -821,6 +821,14 @@
                                     <icon>${installer.packaging}/icons/gensynth.icns</icon>
                                     <macPackageIdentifier>com.gensynth.desktop</macPackageIdentifier>
                                     <macPackageName>GenSynth</macPackageName>
+                                    <!-- On macOS JCEF reaches the native window through internal AWT classes
+                                         (CefBrowserWindowMac): without these the window never shows the browser.
+                                         Only here: those packages do not exist on Windows and Linux -->
+                                    <javaOptions combine.children="append">
+                                        <option>--add-opens=java.desktop/sun.awt=ALL-UNNAMED</option>
+                                        <option>--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED</option>
+                                        <option>--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED</option>
+                                    </javaOptions>
                                     <!-- Shown next to the app in the disk image: how to open an unsigned app -->
                                     <macDmgContentPaths>
                                         <!-- No spaces in the name: jpackage splits this option on whitespace -->

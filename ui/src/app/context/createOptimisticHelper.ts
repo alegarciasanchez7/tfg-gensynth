@@ -153,6 +153,7 @@ export function createOptimisticGroup(
     threads: 1,
     outputMode: 'parallel',
     sequentialOrder: 'flow',
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [],
@@ -164,9 +165,9 @@ export function createOptimisticGroup(
  */
 export function createOptimisticFlow(
   id: string,
-  options: Pick<CreateFlowOptions, 'name' | 'technology' | 'host' | 'port' | 'topic' | 'interval' | 'burst' | 'everyTicks'>,
+  options: Pick<CreateFlowOptions, 'name' | 'technology' | 'host' | 'port' | 'topic' | 'interval' | 'burst' | 'everyTicks' | 'outputId'>,
 ): Flow {
-  const { name, technology, host, port, topic = '', interval = 1000, burst = 1, everyTicks = 1 } = options;
+  const { name, technology, host, port, topic = '', interval = 1000, burst = 1, everyTicks = 1, outputId = null } = options;
   return {
     id,
     name,
@@ -182,6 +183,7 @@ export function createOptimisticFlow(
     topic,
     host,
     port,
+    outputId,
     enabled: true,
   };
 }

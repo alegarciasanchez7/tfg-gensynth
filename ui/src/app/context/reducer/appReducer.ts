@@ -15,6 +15,7 @@ import type {
   OutputFolderInfo,
   UpdateInfo,
   ConnectorHealthSummary,
+  SharedOutput,
 } from '../../types';
 import { createEmptyDirtyItems, type DirtyItems } from '../helpers/dirtyStateHelper';
 import { DEFAULT_PROJECT_SETTINGS } from '../../core/tickSettings';
@@ -23,6 +24,8 @@ export interface SavedStateSnapshot {
   groups: Group[];
   variables: Variable[];
   settings: ProjectSettings;
+  /** Outputs; missing in baselines taken before 0.6.2 (means none). */
+  outputs?: SharedOutput[];
 }
 
 /**
@@ -89,6 +92,8 @@ export interface AppState {
   variables: Variable[];
   /** Project-wide simulation settings (tick clock), saved with the project. */
   settings: ProjectSettings;
+  /** Outputs of the project: connectors that flows of any group can send to. */
+  outputs: SharedOutput[];
   /** Folder of the generated files on this computer; null until the Core reports it. */
   outputFolder: OutputFolderInfo | null;
   /** Folder of the current (or last) session, from SYSTEM_STATUS; null before the first START. */
@@ -139,6 +144,7 @@ export const initialState: AppState = {
   groups: [],
   variables: [],
   settings: DEFAULT_PROJECT_SETTINGS,
+  outputs: [],
   outputFolder: null,
   sessionOutputDir: null,
   availableUpdate: null,
@@ -170,6 +176,7 @@ export type AppAction =
   | { type: 'TOGGLE_GROUP_EXPANDED'; payload: string }
   | { type: 'SET_VARIABLES'; payload: Variable[] }
   | { type: 'SET_SETTINGS'; payload: ProjectSettings }
+  | { type: 'SET_OUTPUTS'; payload: SharedOutput[] }
   | { type: 'SET_OUTPUT_FOLDER'; payload: OutputFolderInfo }
   | { type: 'SET_AVAILABLE_UPDATE'; payload: { update: UpdateInfo | null; openDialog: boolean } }
   | { type: 'SET_UPDATE_DIALOG_OPEN'; payload: boolean }
@@ -192,7 +199,7 @@ export type AppAction =
   | { type: 'SET_BASELINE_SYNC'; payload: boolean }
   | { type: 'SET_AUTO_SAVE'; payload: boolean }
   | { type: 'SET_AUTO_SAVE_INTERVAL'; payload: number }
-  | { type: 'DISCARD_ITEM_CHANGES'; payload: { type: 'group' | 'flow' | 'variable'; id: string } }
+  | { type: 'DISCARD_ITEM_CHANGES'; payload: { type: 'group' | 'flow' | 'variable' | 'output'; id: string } }
   | { type: 'DISCARD_ALL_CHANGES' }
   | {
       type: 'LOAD_INITIAL_STATE';
@@ -201,6 +208,8 @@ export type AppAction =
         variables: Variable[];
         /** Project settings; the current ones are kept when omitted (e.g. older cores). */
         settings?: ProjectSettings;
+        /** Outputs; the current ones are kept when omitted (e.g. older cores). */
+        outputs?: SharedOutput[];
         /** Folder of the generated files; the current one is kept when omitted (e.g. older cores). */
         outputFolder?: OutputFolderInfo;
         /** Session folder; the current one is kept when omitted (e.g. older cores). */

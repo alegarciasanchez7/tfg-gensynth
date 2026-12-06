@@ -15,6 +15,7 @@ const fileGroup: Group = {
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   expanded: false,
   enabled: true,
   flows: [
@@ -44,6 +45,7 @@ const coreGroup: Group = {
   ...fileGroup,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   expanded: true,
   flows: [
     {
@@ -234,7 +236,7 @@ describe('rootReducer save state tracking', () => {
   });
 
   describe('project settings', () => {
-    const fastTicks: ProjectSettings = { tick: { mode: 'FIXED_RATE', value: 100, unit: 'MILLISECONDS' } };
+    const fastTicks: ProjectSettings = { tick: { mode: 'FIXED_RATE', value: 100, unit: 'MILLISECONDS' }, groupsMode: 'parallel' };
 
     it('marks the project dirty when the tick settings change', () => {
       const state = run(loadFile(), { type: 'SET_SETTINGS', payload: fastTicks });
@@ -255,8 +257,15 @@ describe('rootReducer save state tracking', () => {
 
     it('keeps the same state object when the Core echoes identical settings', () => {
       const loaded = loadFile();
-      const echoed = run(loaded, { type: 'SET_SETTINGS', payload: { tick: { ...loaded.settings.tick } } });
+      const echoed = run(loaded, { type: 'SET_SETTINGS', payload: { ...loaded.settings, tick: { ...loaded.settings.tick } } });
       expect(echoed).toBe(loaded);
+    });
+
+    it('applies a new groups mode and marks the project dirty', () => {
+      const loaded = loadFile();
+      const state = run(loaded, { type: 'SET_SETTINGS', payload: { ...loaded.settings, groupsMode: 'sequential' } });
+      expect(state.settings.groupsMode).toBe('sequential');
+      expect(state.isDirty).toBe(true);
     });
 
     it('clears the dirty flag once the new settings are saved', () => {
@@ -304,7 +313,7 @@ describe('rootReducer save state tracking', () => {
   });
 
   it('discarding everything restores groups, variables and settings but keeps runtime state', () => {
-    const fastTicks: ProjectSettings = { tick: { mode: 'FIXED_RATE', value: 100, unit: 'MILLISECONDS' } };
+    const fastTicks: ProjectSettings = { tick: { mode: 'FIXED_RATE', value: 100, unit: 'MILLISECONDS' }, groupsMode: 'parallel' };
     const state = run(
       loadFile(),
       { type: 'SET_GROUPS', payload: [{ ...fileGroup, name: 'Renamed', status: 'running', expanded: true }] },

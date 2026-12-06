@@ -12,7 +12,7 @@ import {
   type CloseConfigurationReason,
 } from './components/dialogs/CloseConfigurationDialog';
 import { pickProjectFile, type PickedProjectFile } from './core/fileStorage';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDocumentTheme } from './context/hooks/useDocumentTheme';
 import { resolveDiscardTarget, useKeyboardShortcuts } from './context/hooks/useKeyboardShortcuts';
 import { ConfirmDeleteDialog } from './components/common/ConfirmDeleteDialog';
@@ -21,16 +21,20 @@ import { UpdateAvailableDialog } from './components/dialogs/UpdateAvailableDialo
 import { UpdateProgressDialog } from './components/dialogs/UpdateProgressDialog';
 import { useUpdateCheck } from './context/hooks/useUpdateCheck';
 import { openExternalUrl } from './core/jcef';
-import { bridge } from './core/bridge';
-import type { Group, Variable } from './types';
+import { bridge, CoreCommands } from './core/bridge';
+import type { Group, SharedOutput, Variable } from './types';
 import type { DiscardItemType } from './context/actions/discardActions';
 
-/** Name of the variable, group or flow whose changes the discard shortcut discards. */
+/** Name of the variable, group, flow or output whose changes the discard shortcut discards. */
 function findDiscardTargetName(
   target: { type: DiscardItemType; id: string },
   variables: readonly Variable[],
   groups: readonly Group[],
+  outputs: readonly SharedOutput[],
 ): string | undefined {
+  if (target.type === 'output') {
+    return outputs.find((output) => output.id === target.id)?.name;
+  }
   if (target.type === 'variable') {
     return variables.find((variable) => variable.id === target.id)?.name;
   }
@@ -91,12 +95,23 @@ export default function App() {
     };
   }, []);
 
+  // Set once the user confirmed closing the desktop window: the window then closes without asking again
+  const closingRef = useRef(false);
+
+  /** Closes the desktop window; the user already decided about the unsaved changes. */
+  const closeWindow = useCallback(() => {
+    closingRef.current = true;
+    CoreCommands.closeWindow(true).catch(() => {
+      // The window stays open: ask again next time
+      closingRef.current = false;
+    });
+  }, []);
+
   // Window unload guard against accidental tab closing with unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isDirty) {
+      if (isDirty && !closingRef.current) {
         e.preventDefault();
-        e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -131,7 +146,9 @@ export default function App() {
     if (saveFirst && !(await actions.saveProjectState())) return;
 
     setPendingAction(null);
-    if (action.reason === 'new') {
+    if (action.reason === 'quit') {
+      closeWindow();
+    } else if (action.reason === 'new') {
       await actions.newProjectState();
     } else {
       await actions.loadProjectState(action.file, action.filePath);
@@ -154,6 +171,19 @@ export default function App() {
       void loadProjectState(undefined, filePath);
     }
   }), [loadProjectState]);
+
+  // The user closed the desktop window: close it at once when there is nothing to lose, otherwise
+  // ask with the same dialog as Load and New (the Core waits for the answer, see CLOSE_WINDOW)
+  useEffect(() => bridge.on('close-requested', () => {
+    if (!isDirtyRef.current) {
+      closeWindow();
+      return;
+    }
+    setPendingAction({ reason: 'quit' });
+    CoreCommands.closeWindow(false).catch(() => {
+      // The Core only learns the user is being asked: nothing to do if it cannot be told
+    });
+  }), [closeWindow]);
 
   // Usar templates del estado directamente
   const mergedTemplates = formatTemplates;
@@ -183,7 +213,7 @@ export default function App() {
       toast.info(selection.type === 'none' ? 'No unsaved changes to discard' : `No unsaved changes in the selected ${selection.type}`);
       return;
     }
-    const name = findDiscardTargetName(target, variables, groups);
+    const name = findDiscardTargetName(target, variables, groups, state.outputs);
     void actions.discardItemChanges(target.type, target.id);
     toast.info(`Changes discarded for ${target.type} "${name ?? target.id}"`);
   };
@@ -278,6 +308,10 @@ export default function App() {
           onCloneGroup={actions.cloneGroup}
           onCloneFlow={actions.cloneFlow}
           onDeleteFlow={actions.deleteFlow}
+          onReorderGroups={actions.reorderGroups}
+          groupsRunSequentially={state.settings.groupsMode === 'sequential'}
+          outputs={state.outputs}
+          onCreateOutput={actions.createOutput}
         />
 
         {/* Center: Dynamic Workspace */}

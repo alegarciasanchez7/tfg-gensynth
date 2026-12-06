@@ -2,6 +2,7 @@ package com.gensynth.core.persistence;
 
 import com.gensynth.core.model.GroupDefinition;
 import com.gensynth.core.model.ProjectSettings;
+import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 
 import java.nio.file.Path;
@@ -50,7 +51,7 @@ public class NoOpStateRepository implements StateRepository {
 
     @Override
     public void exportState(Path targetFile, List<GroupDefinition> groups, List<Variable> variables,
-                            ProjectSettings settings) throws StateRepositoryException {
+                            List<SharedOutput> outputs, ProjectSettings settings) throws StateRepositoryException {
         throw new StateRepositoryException("Export is not supported by the headless engine");
     }
 

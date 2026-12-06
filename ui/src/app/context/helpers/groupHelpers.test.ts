@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapFlowFromCore, mapGroupFromCore, reorderFlows } from './groupHelpers';
+import { mapFlowFromCore, mapGroupFromCore, reorderById, reorderFlows } from './groupHelpers';
 import type { FlowState, GroupState } from '../../core/types';
 import type { Group } from '../../types';
 
@@ -70,6 +70,11 @@ describe('mapGroupFromCore', () => {
     expect(group.flows[0].connectionStatus).toBe('disconnected');
   });
 
+  it('reads the start delay, with 0 for older cores', () => {
+    expect(mapGroupFromCore(coreGroup({ startDelayTicks: 4 })).startDelayTicks).toBe(4);
+    expect(mapGroupFromCore(coreGroup()).startDelayTicks).toBe(0);
+  });
+
   it('reads the sequential order, with flow order for older cores', () => {
     expect(mapGroupFromCore(coreGroup({ sequentialOrder: 'generated' })).sequentialOrder).toBe('generated');
     expect(mapGroupFromCore(coreGroup()).sequentialOrder).toBe('flow');
@@ -86,5 +91,12 @@ describe('reorderFlows', () => {
 
   it('ignores unknown and repeated ids', () => {
     expect(ids(reorderFlows(flows, ['x', 'c', 'c']))).toEqual(['c', 'a', 'b', 'd']);
+  });
+});
+
+describe('reorderById', () => {
+  it('reorders groups like the Core', () => {
+    const groups = [{ id: 'g1' }, { id: 'g2' }, { id: 'g3' }];
+    expect(reorderById(groups, ['g3', 'g1']).map(g => g.id)).toEqual(['g3', 'g1', 'g2']);
   });
 });

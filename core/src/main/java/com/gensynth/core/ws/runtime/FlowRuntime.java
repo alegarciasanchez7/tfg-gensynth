@@ -45,6 +45,8 @@ public class FlowRuntime {
     public String format;
     public boolean enabled;
     public Map<String, Object> connectorConfig;
+    /** Shared output the flow sends to instead of its own connector; null = its own connector. */
+    public volatile String outputId;
     /** Messages generated since the group was started (runtime only, never persisted). */
     public final AtomicLong generated = new AtomicLong();
     /** Messages whose publish completed without error since the group was started. */
@@ -118,16 +120,18 @@ public class FlowRuntime {
         runtime.lossPercent = definition.getLossPercent();
         runtime.outageEveryTicks.set(definition.getOutageEveryTicks());
         runtime.outageDurationTicks.set(definition.getOutageDurationTicks());
+        runtime.outputId = definition.getOutputId();
         return runtime;
     }
 
     /**
-     * Copies the send settings ({@code everyTicks} and the event loss fields) from another flow,
-     * e.g. when cloning.
+     * Copies the send settings ({@code everyTicks}, the event loss fields and the shared output)
+     * from another flow, e.g. when cloning: a copy sends where the original sends.
      *
      * @param source flow whose settings are copied
      */
     public void copySendSettingsFrom(FlowRuntime source) {
+        this.outputId = source.outputId;
         this.everyTicks.set(source.everyTicks.get());
         this.lossPercent = source.lossPercent;
         this.outageEveryTicks.set(source.outageEveryTicks.get());
@@ -217,6 +221,7 @@ public class FlowRuntime {
         def.setLossPercent(lossPercent);
         def.setOutageEveryTicks(outageEveryTicks.get());
         def.setOutageDurationTicks(outageDurationTicks.get());
+        def.setOutputId(outputId);
         return def;
     }
 
@@ -245,6 +250,7 @@ public class FlowRuntime {
         payload.put("format", format);
         payload.put("enabled", enabled);
         payload.put("connectorConfig", connectorConfig);
+        payload.put("outputId", outputId);
         return payload;
     }
 }

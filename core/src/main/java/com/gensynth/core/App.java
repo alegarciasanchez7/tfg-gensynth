@@ -8,6 +8,9 @@ import com.gensynth.core.ws.UiBridgeWebSocketServer;
 import com.gensynth.core.desktop.DesktopFileChooser;
 import com.gensynth.core.desktop.MainFrame;
 import com.gensynth.core.desktop.NativeLoader;
+import com.gensynth.core.desktop.StartupFailureHandler;
+import com.gensynth.core.util.LogFiles;
+import me.friwi.jcefmaven.CefInitializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +28,12 @@ import java.util.regex.*;
  * Orchestrates system initialization and execution.
  */
 public class App {
+
+    static {
+        // Runs before the first logger (below), as slf4j-simple reads its settings once. The
+        // installed application keeps a log file: leave the engine's message previews out of it
+        LogFiles.configure(AppPaths.current().isInstalled());
+    }
 
     private static final Logger logger = LoggerFactory.getLogger(App.class);
     private static UiBridgeWebSocketServer wsServer;
@@ -243,6 +252,8 @@ public class App {
         return new StartupArgs(desktop, openFile, List.copyOf(restartArgs));
     }
 
+    // Catches Throwable on purpose: a broken plugin fails with an Error that the rollback recovers from
+    @SuppressWarnings("java:S1181")
     public static void main(String[] args) {
         StartupArgs startup = parseArgs(args);
         originalArgs = startup.restartArgs().toArray(new String[0]);
@@ -253,6 +264,14 @@ public class App {
         if (startup.openFile() != null && handOverToOpenWindow(startup.openFile())) {
             // Exit explicitly: an error dialog leaves the Swing thread alive
             System.exit(0);
+        }
+
+        // The window reports here why it could not open: without a terminal (a start from the
+        // Finder or the Start menu) the standard error is lost
+        Path logFile = isDesktop ? LogFiles.copyStandardErrorTo(AppPaths.current().logsDir().resolve("desktop.log")) : null;
+        if (isDesktop) {
+            StartupFailureHandler failures = StartupFailureHandler.install(logFile);
+            MainFrame.setPageLoadedHandler(failures::markWindowReady);
         }
 
         App app = new App();
@@ -268,6 +287,9 @@ public class App {
             if (isDesktop) {
                 // Projects can be opened in this window from outside (CLI, double click)
                 wsServer.setWindowActivator(MainFrame::bringToFront);
+                // Closing the window asks the UI first, so unsaved changes are not lost
+                wsServer.setWindowCloser(MainFrame::closeWindow);
+                MainFrame.setCloseRequestHandler(wsServer::requestWindowClose);
                 if (startup.openFile() != null) {
                     wsServer.setPendingOpenProject(startup.openFile());
                 }
@@ -288,8 +310,8 @@ public class App {
             // Throwable on purpose: a broken plugin usually fails with an Error (e.g. a
             // NoClassDefFoundError), and the rollback below is what recovers from it
             logger.error("\n[EMERGENCY] Critical startup failure detected!");
-            logger.error("[EMERGENCY] Error: {}", t.getMessage());
-            app.handleEmergencyRecovery();
+            logger.error("[EMERGENCY] Error: {}", t.getMessage(), t);
+            app.handleEmergencyRecovery(t, isDesktop, logFile);
         }
     }
 
@@ -334,6 +356,15 @@ public class App {
             .ifPresent(file -> server.requestOpenProject(file.getAbsolutePath())));
     }
 
+    /**
+     * @param failure the error that stopped the start
+     * @return true when the embedded browser setup already told the user (its retry dialog,
+     *         answered with Exit), which is where these errors come from
+     */
+    private static boolean reportedByBrowserSetup(Throwable failure) {
+        return failure instanceof IOException || failure instanceof CefInitializationException;
+    }
+
     /** Stops the WebSocket server before a restart, on a best-effort basis. */
     private void releaseWebSocketPort() {
         if (webSocketServer == null) {
@@ -348,7 +379,16 @@ public class App {
         }
     }
 
-    private void handleEmergencyRecovery() {
+    /**
+     * Recovers from a failed start: removes the plugin installed last and restarts, when a plugin
+     * installation is pending; otherwise ends the application, telling the user why when the
+     * window was being opened.
+     *
+     * @param failure the error that stopped the start
+     * @param desktop whether the window was being opened
+     * @param logFile log file to point the user to, or null when there is none
+     */
+    private void handleEmergencyRecovery(Throwable failure, boolean desktop, Path logFile) {
         Path markerPath = AppPaths.current().pendingInstallMarker();
         if (Files.exists(markerPath)) {
             logger.warn("[EMERGENCY] Pending plugin installation found. Performing automatic rollback...");
@@ -374,7 +414,11 @@ public class App {
             }
         } else {
             logger.error("[EMERGENCY] No rollback marker found. The crash might not be plugin-related.");
-            System.exit(1);
+            if (desktop && !reportedByBrowserSetup(failure)) {
+                StartupFailureHandler.reportAndExit(failure, logFile);
+            } else {
+                System.exit(1);
+            }
         }
     }
 }

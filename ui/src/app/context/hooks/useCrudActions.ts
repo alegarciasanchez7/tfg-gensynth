@@ -2,12 +2,13 @@ import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { CoreCommands } from '../../core/bridge';
 import type { GroupState, FlowState, VariableState } from '../../core/types';
-import type { Variable, VariableType, VariableScope } from '../../types';
+import type { SharedOutput, Variable, VariableType, VariableScope } from '../../types';
 import type { AppState, AppAction } from '../reducer';
-import { mapFlowFromCore, mapGroupFromCore, reorderFlows } from '../helpers/groupHelpers';
+import { mapFlowFromCore, mapGroupFromCore, reorderById, reorderFlows } from '../helpers/groupHelpers';
 import * as CRUDActions from '../crudActions';
 import type { CRUDActionContext } from '../crudActions';
-import type { CreateFlowOptions, FlowConfigUpdate, GroupConfigUpdate } from '../crudTypes';
+import type { CreateFlowOptions, CreateOutputOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from '../crudTypes';
+import { randomUUID } from '../../core/randomId';
 import { normalizeVariableFromCore } from '../variableNormalization';
 import type { OptimisticManager } from '../optimisticManager';
 import { 
@@ -214,6 +215,34 @@ export function useCrudActions({
         );
       } catch (error) {
         reportCommandError('GROUPS', `reorderGroupFlows(${groupId})`, error);
+        throw error;
+      }
+    },
+    [crudContext, state.groups, reportCommandError, dispatch, optimisticManager],
+  );
+
+  const reorderGroups = useCallback(
+    async (groupIds: string[]) => {
+      const previousGroups = state.groups;
+      try {
+        await executeOptimisticUpdate(
+          {
+            optimisticManager,
+            commandType: 'REORDER_GROUPS',
+            resourceId: 'groups',
+          },
+          {
+            applyOptimistic: () => {
+              dispatch({ type: 'SET_GROUPS', payload: reorderById(previousGroups, groupIds) });
+            },
+            rollback: () => {
+              dispatch({ type: 'SET_GROUPS', payload: previousGroups });
+            },
+            send: () => CRUDActions.reorderGroups(crudContext, groupIds),
+          }
+        );
+      } catch (error) {
+        reportCommandError('GROUPS', 'reorderGroups', error);
         throw error;
       }
     },
@@ -586,12 +615,53 @@ export function useCrudActions({
     }
   }, [crudContext, state.variables, reportCommandError, dispatch, optimisticManager]);
 
+  /**
+   * Outputs: shown at once and rolled back when the Core refuses the change. The Core
+   * broadcasts the whole list (OUTPUTS_UPDATE), so no operation needs to be tracked.
+   */
+  const changeOutputs = useCallback(async (
+    commandType: 'CREATE_OUTPUT' | 'UPDATE_OUTPUT' | 'DELETE_OUTPUT',
+    outputId: string,
+    next: (outputs: SharedOutput[]) => SharedOutput[],
+    send: () => Promise<void>,
+  ) => {
+    const previous = stateRef.current.outputs;
+    await executeOptimisticUpdate(
+      { optimisticManager: null, commandType, resourceId: outputId },
+      {
+        applyOptimistic: () => dispatch({ type: 'SET_OUTPUTS', payload: next(previous) }),
+        rollback: () => dispatch({ type: 'SET_OUTPUTS', payload: previous }),
+        send,
+      },
+    );
+  }, [stateRef, dispatch]);
+
+  const createOutput = useCallback(async (options: CreateOutputOptions): Promise<SharedOutput> => {
+    const output: SharedOutput = { ...options, id: randomUUID(), name: options.name.trim() };
+    await changeOutputs('CREATE_OUTPUT', output.id, (outputs) => [...outputs, output],
+      () => CRUDActions.createOutput(crudContext, output));
+    return output;
+  }, [changeOutputs, crudContext]);
+
+  const updateOutput = useCallback(async (outputId: string, changes: OutputConfigUpdate) => {
+    await changeOutputs('UPDATE_OUTPUT', outputId,
+      (outputs) => outputs.map((output) => (output.id === outputId ? { ...output, ...changes } : output)),
+      () => CRUDActions.updateOutput(crudContext, outputId, changes));
+  }, [changeOutputs, crudContext]);
+
+  const deleteOutput = useCallback(async (outputId: string) => {
+    await changeOutputs('DELETE_OUTPUT', outputId,
+      (outputs) => outputs.filter((output) => output.id !== outputId),
+      () => CRUDActions.deleteOutput(crudContext, outputId));
+  }, [changeOutputs, crudContext]);
+
   // Memoized so the context actions only change when one of these actions changes
   return useMemo(() => ({
     createGroup,
     deleteGroup,
     updateGroupConfig,
     reorderGroupFlows,
+    reorderGroups,
     createFlow,
     deleteFlow,
     updateFlowConfig,
@@ -600,8 +670,12 @@ export function useCrudActions({
     createVariable,
     deleteVariable,
     updateVariable,
+    createOutput,
+    updateOutput,
+    deleteOutput,
   }), [
-    createGroup, deleteGroup, updateGroupConfig, reorderGroupFlows, createFlow, deleteFlow,
+    createGroup, deleteGroup, updateGroupConfig, reorderGroupFlows, reorderGroups, createFlow, deleteFlow,
     updateFlowConfig, cloneGroup, cloneFlow, createVariable, deleteVariable, updateVariable,
+    createOutput, updateOutput, deleteOutput,
   ]);
 }

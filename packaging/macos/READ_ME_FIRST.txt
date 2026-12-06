@@ -29,5 +29,7 @@ Where GenSynth keeps its files
    - Data (plugins, autosave, embedded browser):
      ~/Library/Application Support/GenSynth
    - Generated files (File Output connector): ~/GenSynth
+   - Logs, to attach when you report a problem:
+     ~/Library/Application Support/GenSynth/logs/desktop.log
 
 More information: https://github.com/alegarciasanchez7/tfg-gensynth

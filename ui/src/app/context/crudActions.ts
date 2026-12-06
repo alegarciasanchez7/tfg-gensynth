@@ -15,13 +15,13 @@
 
 import type React from 'react';
 import bridge from '../core/bridge';
-import type { Variable } from '../types';
+import type { SharedOutput, Variable } from '../types';
 import type { AppAction } from './reducer';
 import { mapGroupFromCore } from './helpers/groupHelpers';
 import type { GroupState, FlowState, VariableState } from '../core/types';
 import type { OptimisticManager } from './optimisticManager';
 import { randomUUID } from '../core/randomId';
-import type { CreateFlowOptions, CreateVariableOptions, FlowConfigUpdate, GroupConfigUpdate } from './crudTypes';
+import type { CreateFlowOptions, CreateVariableOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
 
 // ─────────────────────────────────────────────────────────────
 // Helper Types
@@ -118,6 +118,7 @@ export async function createGroup(
       threads: 1,
       outputMode: 'parallel',
       sequentialOrder: 'flow',
+      startDelayTicks: 0,
       enabled: true,
       flows: [],
     };
@@ -149,6 +150,20 @@ export async function reorderGroupFlows(
     }
   } catch (error) {
     ctx.reportError('GROUPS', `reorderGroupFlows(${groupId})`, error);
+    throw extractCommandError(error);
+  }
+}
+
+/**
+ * Sends the new order of the groups. The groups not listed keep their order after them.
+ */
+export async function reorderGroups(ctx: CRUDActionContext, groupIds: string[]): Promise<void> {
+  try {
+    if (ctx.connectionMode !== 'mock') {
+      await bridge.send('REORDER_GROUPS', { groupIds });
+    }
+  } catch (error) {
+    ctx.reportError('GROUPS', 'reorderGroups', error);
     throw extractCommandError(error);
   }
 }
@@ -235,7 +250,7 @@ export async function createFlow(
   options: CreateFlowOptions,
   onResponse?: (data: FlowState) => void,
 ): Promise<FlowState> {
-  const { name, technology, host, port, topic, interval, burst, template, connectorConfig, everyTicks, autoRename } = options;
+  const { name, technology, host, port, topic, interval, burst, template, connectorConfig, everyTicks, autoRename, outputId } = options;
   // Validations
   if (!groupId?.trim()) throwValidationError('groupId', 'is required');
   if (!name?.trim()) throwValidationError('name', 'is required');
@@ -257,6 +272,7 @@ export async function createFlow(
         template: template || '{}',
         ...(connectorConfig && { connectorConfig }),
         ...(autoRename && { autoRename: true }),
+        ...(outputId && { outputId }),
       }, onResponse);
 
       if (response && typeof response === 'object' && 'id' in response) {
@@ -508,5 +524,56 @@ export async function deleteVariable(
   } catch (error) {
     ctx.reportError('VARIABLES', `deleteVariable(${variableId})`, error);
     throw extractCommandError(error);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// OUTPUTS: Create, Update, Delete
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Creates an output with the id chosen by the UI, so the optimistic copy needs no
+ * reconciliation. The Core answers with OUTPUTS_UPDATE.
+ */
+export async function createOutput(ctx: CRUDActionContext, output: SharedOutput): Promise<void> {
+  if (!output.name?.trim()) throwValidationError('name', 'is required and cannot be empty');
+  if (!output.technology?.trim()) throwValidationError('technology', 'is required');
+  try {
+    if (ctx.connectionMode !== 'mock') {
+      await bridge.send('CREATE_OUTPUT', {
+        outputId: output.id,
+        name: output.name.trim(),
+        technology: output.technology,
+        connectorConfig: output.connectorConfig,
+      });
+    }
+  } catch (error) {
+    ctx.reportError('OUTPUTS', `createOutput(${output.name})`, error);
+    throw error;
+  }
+}
+
+/** Changes an output; its connection settings apply the next time its flows start. */
+export async function updateOutput(ctx: CRUDActionContext, outputId: string, changes: OutputConfigUpdate): Promise<void> {
+  if (!outputId?.trim()) throwValidationError('outputId', 'is required');
+  if (changes.name !== undefined && !changes.name.trim()) throwValidationError('name', 'cannot be empty');
+  try {
+    if (ctx.connectionMode !== 'mock') {
+      await bridge.send('UPDATE_OUTPUT', { outputId, ...changes, ...(changes.name !== undefined && { name: changes.name.trim() }) });
+    }
+  } catch (error) {
+    ctx.reportError('OUTPUTS', `updateOutput(${outputId})`, error);
+    throw error;
+  }
+}
+
+/**
+ * Deletes an output. The Core refuses it with OUTPUT_IN_USE while flows send to it; the
+ * error keeps its code and details (the flows) for the caller.
+ */
+export async function deleteOutput(ctx: CRUDActionContext, outputId: string): Promise<void> {
+  if (!outputId?.trim()) throwValidationError('outputId', 'is required');
+  if (ctx.connectionMode !== 'mock') {
+    await bridge.send('DELETE_OUTPUT', { outputId });
   }
 }

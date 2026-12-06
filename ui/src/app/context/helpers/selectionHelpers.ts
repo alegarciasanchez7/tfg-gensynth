@@ -1,7 +1,10 @@
-import type { Group, Selection, Variable } from '../../types';
+import type { Group, Selection, SharedOutput, Variable } from '../../types';
 
-/** Whether the selected group, flow or variable still exists (an empty selection always does). */
-export function selectionExists(selection: Selection, groups: Group[], variables: Variable[]): boolean {
+/**
+ * Whether the selected group, flow, variable or output still exists (an empty selection
+ * always does; an output too when the outputs are not given).
+ */
+export function selectionExists(selection: Selection, groups: Group[], variables: Variable[], outputs?: SharedOutput[]): boolean {
   switch (selection.type) {
     case 'group':
       return groups.some((group) => group.id === selection.groupId);
@@ -9,6 +12,8 @@ export function selectionExists(selection: Selection, groups: Group[], variables
       return groups.some((group) => group.id === selection.groupId && group.flows.some((flow) => flow.id === selection.flowId));
     case 'variable':
       return variables.some((variable) => variable.id === selection.variableId);
+    case 'output':
+      return !outputs || outputs.some((output) => output.id === selection.outputId);
     default:
       return true;
   }

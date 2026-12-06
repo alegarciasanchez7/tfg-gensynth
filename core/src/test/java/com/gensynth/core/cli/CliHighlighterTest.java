@@ -100,11 +100,19 @@ public class CliHighlighterTest {
     }
 
     @Test
-    public void seePathsAndTickAndMetricsIdsAreColored() throws Exception {
+    public void seeEditAndOutputPathsAreColored() {
         assertEquals(CliTheme.SUCCESS, styleAt("see good.gsynth", 4));
         assertEquals(CliTheme.SUCCESS, styleAt("edit good.gsynth", 5));
         assertEquals(CliTheme.ACCENT, styleAt("edit new", 5));
         assertEquals(CliTheme.INFO, styleAt("see docs", 4));
+        assertEquals(CliTheme.INFO, styleAt("output docs", 7));
+        assertEquals(CliTheme.ACCENT, styleAt("output default", 7));
+        assertEquals(CliTheme.WARNING, styleAt("output good.gsynth", 7));
+        assertEquals(CliTheme.PLAIN, styleAt("output new-folder", 7));
+    }
+
+    @Test
+    public void tickMetricsAndStartIdsAreColored() throws Exception {
         manager.start(workingDir.resolve("good.gsynth"));
 
         assertEquals(CliTheme.ACCENT, styleAt("tick 1 500ms", 5));

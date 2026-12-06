@@ -28,6 +28,7 @@ function context(connectionMode: string, file: ProjectFileInfo, dispatched: AppA
     groups: [],
     variables: [],
     settings: DEFAULT_PROJECT_SETTINGS,
+    outputs: [],
     file,
   };
 }

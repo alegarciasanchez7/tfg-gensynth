@@ -9,11 +9,9 @@ import type { Flow, Group, ConnectionStatus } from '../../types';
 import { useApp } from '../../context';
 import { TemplateEditor } from './flows/TemplateEditor';
 import { TechnicalConfigPanel } from './flows/TechnicalConfigPanel';
-import { compareVersions } from '../../context/helpers/connectorHelpers';
 import { resolveTemplateFormat, type TemplateFormat } from './flows/templateFormat';
 import { switchTemplateFormat, type TemplateFormatOrigin } from './flows/templateConversion';
 import { findFlowNameConflict } from '../../core/flowNames';
-import type { ConnectorPluginDescriptor } from '../../core/types';
 import { formatRate } from '../../core/metricsFormat';
 import { commandErrorMessage } from '../../core/errorMessage';
 import { normalizeConnectionStatus } from '../../core/entityStatus';
@@ -48,50 +46,6 @@ export function FlowWorkspace({ flow, group, template, onTemplateChange }: Reado
   const [activeTab, setActiveTab] = useState<'technical' | 'format'>('technical');
   const { state, actions } = useApp();
   const isDirty = state?.dirtyItems?.flowIds?.has(flow.id) ?? false;
-
-  const connectorSelection = state.flowConnectorSelections[flow.id] ?? null;
-  const connectorConfig = state.flowConnectorConfigs[flow.id] ?? {};
-  const connectorCatalog = state.connectorCatalog;
-
-  const latestConnectorForFlow = useMemo(() => {
-    if (connectorSelection) {
-      const selected = connectorCatalog.find(
-        (descriptor) => descriptor.pluginId === connectorSelection.pluginId && descriptor.pluginVersion === connectorSelection.pluginVersion,
-      );
-      if (selected) {
-        return selected;
-      }
-    }
-
-    const normalizedTechnology = flow.technology.toLowerCase();
-    return connectorCatalog.find((descriptor) => descriptor.pluginId === normalizedTechnology) ?? connectorCatalog[0] ?? null;
-  }, [connectorCatalog, connectorSelection, flow.technology]);
-
-  const connectorVersions = useMemo(() => {
-    if (!latestConnectorForFlow) {
-      return [];
-    }
-
-    return connectorCatalog
-      .filter((descriptor) => descriptor.pluginId === latestConnectorForFlow.pluginId)
-      .sort((left, right) => compareVersions(right.pluginVersion, left.pluginVersion));
-  }, [connectorCatalog, latestConnectorForFlow]);
-
-  const availableConnectors = useMemo(() => {
-    const byPluginId = new Map<string, ConnectorPluginDescriptor>();
-    for (const descriptor of connectorCatalog) {
-      if (!byPluginId.has(descriptor.pluginId)) {
-        byPluginId.set(descriptor.pluginId, descriptor);
-      }
-    }
-    return Array.from(byPluginId.values()).sort((left, right) =>
-      left.displayName.localeCompare(right.displayName) || left.pluginId.localeCompare(right.pluginId)
-    );
-  }, [connectorCatalog]);
-
-  const selectedHealth = state.connectorHealthSummary.find(
-    (entry) => entry.pluginId === (connectorSelection?.pluginId ?? latestConnectorForFlow?.pluginId) && entry.pluginVersion === (connectorSelection?.pluginVersion ?? latestConnectorForFlow?.pluginVersion),
-  ) ?? null;
 
   const currentTemplate = template ?? flow.template ?? '';
   // The chosen format, unless the template is a complete JSON or XML document (File Output flows
@@ -162,32 +116,6 @@ export function FlowWorkspace({ flow, group, template, onTemplateChange }: Reado
       id: toastId,
       action: { label: 'Undo', onClick: () => applyTemplateFormat(previous.content, previous.format) },
     });
-  };
-
-  const handleConnectorChange = (pluginId: string) => {
-    const descriptor = connectorCatalog
-      .filter((entry) => entry.pluginId === pluginId)
-      .sort((left, right) => compareVersions(right.pluginVersion, left.pluginVersion))[0];
-
-    if (!descriptor) return;
-
-    actions.setFlowConnectorSelection(flow.id, descriptor.pluginId, descriptor.pluginVersion);
-    handleUpdateConfig({ technology: descriptor.pluginId });
-  };
-
-  const handleConnectorVersionChange = (pluginVersion: string) => {
-    if (!latestConnectorForFlow) return;
-
-    const descriptor = connectorVersions.find((entry) => entry.pluginVersion === pluginVersion);
-    if (!descriptor) return;
-
-    actions.setFlowConnectorSelection(flow.id, descriptor.pluginId, descriptor.pluginVersion);
-    handleUpdateConfig({ connectorVersion: pluginVersion });
-  };
-
-  const handleConnectorConfigChange = (nextConfig: Record<string, unknown>) => {
-    actions.setFlowConnectorConfig(flow.id, nextConfig);
-    handleUpdateConfig({ connectorConfig: nextConfig });
   };
 
   const handleDiscard = () => {
@@ -292,17 +220,8 @@ export function FlowWorkspace({ flow, group, template, onTemplateChange }: Reado
           draftEveryTicks={draftEveryTicks}
           setDraftEveryTicks={handleEveryTicksChange}
           onEveryTicksBlur={() => setDraftEveryTicks(String(flow.everyTicks))}
-          connectorSelection={connectorSelection}
-          latestConnectorForFlow={latestConnectorForFlow}
-          connectorVersions={connectorVersions}
-          availableConnectors={availableConnectors}
-          selectedHealth={selectedHealth}
-          connectorCatalog={connectorCatalog}
-          connectorConfig={connectorConfig}
-          onConnectorChange={handleConnectorChange}
-          onConnectorVersionChange={handleConnectorVersionChange}
-          onConnectorConfigChange={handleConnectorConfigChange}
           onEventLossChange={handleUpdateConfig}
+          onOutputChange={(outputId) => handleUpdateConfig({ outputId })}
         />
 
         {/* RIGHT: Format editor */}
@@ -370,7 +289,7 @@ export function FlowWorkspace({ flow, group, template, onTemplateChange }: Reado
           {/* Preview label */}
           <div className="px-3 py-1.5 border-t border-[var(--c-br2)] bg-[var(--c-bg2)] flex items-center gap-2 shrink-0">
             <span className="text-[9px] text-[var(--c-tx5)] tracking-widest" style={{ fontFamily: 'JetBrains Mono, monospace' }}>
-              LIVE PREVIEW ↓ see bottom panel
+              LIVE MESSAGES ↓ see the Live tab below
             </span>
           </div>
         </div>

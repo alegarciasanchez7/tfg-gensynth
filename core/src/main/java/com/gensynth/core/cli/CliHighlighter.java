@@ -103,6 +103,7 @@ class CliHighlighter implements Highlighter {
             case "edit" -> "new".equalsIgnoreCase(argument) ? CliTheme.ACCENT : pathStyle(argument);
             case "stop", "tick" -> idStyle(argument, true, true);
             case "metrics" -> idStyle(argument, true, false);
+            case "output" -> "default".equalsIgnoreCase(argument) ? CliTheme.ACCENT : folderStyle(argument);
             default -> null;
         };
     }
@@ -140,6 +141,20 @@ class CliHighlighter implements Highlighter {
             return PluginCommands.isJar(raw) ? CliTheme.SUCCESS : CliTheme.WARNING;
         }
         return null;
+    }
+
+    /** A folder in blue; a file, which cannot be the output folder, in yellow. */
+    private AttributedStyle folderStyle(String raw) {
+        Path path;
+        try {
+            path = CliShell.resolvePath(raw, workingDir, userHome);
+        } catch (IllegalArgumentException e) {
+            return CliTheme.ERROR;
+        }
+        if (Files.isDirectory(path)) {
+            return CliTheme.INFO;
+        }
+        return Files.exists(path) ? CliTheme.WARNING : null;
     }
 
     private AttributedStyle importedPluginStyle(String raw) {

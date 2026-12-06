@@ -6,6 +6,7 @@ import com.gensynth.plugin.api.ConnectorConfigException;
 import com.gensynth.plugin.api.ConnectorContext;
 import com.gensynth.plugin.api.ConnectorSession;
 import com.gensynth.core.model.FlowDefinition;
+import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.ws.BridgeContext;
 import com.gensynth.core.ws.UiBridgeWebSocketServer;
@@ -23,6 +24,7 @@ import com.gensynth.core.model.SequentialOrder;
 import com.gensynth.core.ws.dispatch.FlowMessagePublisher;
 import com.gensynth.core.ws.dispatch.ParallelGroupDispatcher;
 import com.gensynth.core.ws.dispatch.SequentialGroupDispatcher;
+import com.gensynth.core.ws.dispatch.SequentialGroupsRunner;
 import com.gensynth.core.flow.FlowFormats;
 import com.gensynth.core.flow.TemplateEngine;
 import com.gensynth.core.util.NamingPattern;
@@ -32,6 +34,7 @@ import com.gensynth.core.flow.variables.VariableFactory;
 import com.gensynth.core.flow.variables.VariableType;
 import com.gensynth.core.flow.variables.DependencyResolver;
 import com.gensynth.core.flow.variables.CyclicDependencyException;
+import com.gensynth.core.flow.variables.MissingDependencyException;
 import com.gensynth.core.flow.variables.InvalidVariableConfigException;
 
 import static com.gensynth.core.ws.BridgeProtocol.FLOW_ID;
@@ -65,17 +68,21 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     /** Plugin id of File Output. */
     private static final String FILE_TECHNOLOGY = "file";
     private static final String CONNECTOR_CONFIG = "connectorConfig";
+    private static final String OUTPUT_ID = "outputId";
     private static final String DISCONNECTED = "disconnected";
     private static final String FLOW_NOT_FOUND = "Flow not found: ";
     private static final String GROUP_SCOPE = "GROUP";
     private static final String GLOBAL_SCOPE = "GLOBAL";
+    /** A generated id, as references to variables hold them. */
+    private static final java.util.regex.Pattern UUID_PATTERN =
+        java.util.regex.Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    /** Start of the message of a group that cannot start because of a broken reference. */
+    public static final String BROKEN_REFERENCE = "Broken reference detected: ";
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
     private final BridgeContext ctx;
     private final IFlowMessageHandler messageHandler;
-
-    /** The flows of one group due on a tick, with the global tick and the group tick they were due on. */
-    private record GroupWork(IGroupDispatcher dispatcher, List<FlowRuntime> dueFlows, long tickNumber, long groupTick) {
-    }
+    /** Runs the groups one after another in sequential groups mode; created the first time it is needed. */
+    private SequentialGroupsRunner groupsRunner;
 
     public FlowCommandHandler(BridgeContext ctx) {
         this.ctx = ctx;
@@ -91,8 +98,14 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         UiBridgeWebSocketServer server = ctx.getServer();
         String groupId = server.requireTextField(conn, commandId, payload, GROUP_ID, INVALID_PAYLOAD, CREATE_FLOW);
         String name = server.requireTextField(conn, commandId, payload, "name", INVALID_PAYLOAD, CREATE_FLOW);
-        String technology = server.requireTextField(conn, commandId, payload, TECHNOLOGY, INVALID_PAYLOAD, CREATE_FLOW);
-        if (groupId == null || name == null || technology == null) {
+        if (groupId == null || name == null) {
+            return;
+        }
+        // A flow sends to an output; without one, it gets an output of its own from its connector settings
+        String outputId = requestedOutputId(payload);
+        String technology = outputId != null ? payload.path(TECHNOLOGY).asText("")
+            : server.requireTextField(conn, commandId, payload, TECHNOLOGY, INVALID_PAYLOAD, CREATE_FLOW);
+        if (technology == null) {
             return;
         }
         // Legacy connection fields: the destination is now part of the connector configuration
@@ -102,11 +115,12 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         // Bulk creation (Repeater) asks the Core to rename a taken name instead of failing
         boolean autoRename = payload.path("autoRename").asBoolean(false);
 
-        if (ctx.getConnectorCatalogService().findLatestConnector(technology).isEmpty()) {
+        if (outputId == null && ctx.getConnectorCatalogService().findLatestConnector(technology).isEmpty()) {
             server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, "Connector not found for technology: " + technology, Map.of(TECHNOLOGY, technology));
             return;
         }
 
+        boolean outputCreated = false;
         synchronized (ctx.getStateLock()) {
             GroupRuntime group = ctx.getGroupsById().get(groupId);
             if (group == null) {
@@ -114,15 +128,9 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 return;
             }
 
-            // Flows of a group write to outputs named after the flow, so names must be unique
-            name = name.trim();
-            List<String> takenNames = group.flowNames(null);
-            if (UniqueNames.isTaken(takenNames, name)) {
-                if (!autoRename) {
-                    sendDuplicateFlowName(conn, commandId, clientRequestId, name, groupId);
-                    return;
-                }
-                name = UniqueNames.makeUnique(name, takenNames);
+            name = uniqueFlowName(conn, commandId, clientRequestId, group, name, autoRename);
+            if (name == null) {
+                return;
             }
 
             String flowId = payload.path(FLOW_ID).asText("");
@@ -143,8 +151,17 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             String template = payload.path(TEMPLATE).asText("{\"eventId\":\"{{uuid}}\",\"timestamp\":\"{{ts}}\",\"source\":\"gen-synth\",\"value\":{{n}}}");
             String format = payload.path(FORMAT).asText(FlowFormats.JSON);
             Map<String, Object> connectorConfig = parseConnectorConfig(payload.path(CONNECTOR_CONFIG));
+            if (outputId != null) {
+                SharedOutput output = ctx.getOutputsById().get(outputId);
+                if (output == null) {
+                    server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, unknownOutputMessage(outputId), Map.of(OUTPUT_ID, outputId));
+                    return;
+                }
+                technology = output.getTechnology();
+                connectorConfig = new LinkedHashMap<>();
+            }
 
-            group.flows.add(new FlowRuntime(
+            FlowRuntime flow = new FlowRuntime(
                 flowId,
                 name,
                 technology,
@@ -162,22 +179,52 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 format,
                 true,
                 connectorConfig
-            ));
-
-            FlowRuntime flow = findFlowById(group, flowId);
-            if (flow != null) {
-                flow.everyTicks.set(everyTicks);
-                applyEventLoss(flow, payload);
+            );
+            group.flows.add(flow);
+            flow.everyTicks.set(everyTicks);
+            applyEventLoss(flow, payload);
+            flow.outputId = outputId;
+            if (outputId == null) {
+                server.outputCommandHandler.createOwnOutput(group, flow);
+                outputCreated = true;
             }
             server.persistState();
-
-            if (flow != null) {
-                server.sendCreatedResponse(conn, commandId, clientRequestId, flow.toPayload(), "flow_created");
-            }
+            server.sendCreatedResponse(conn, commandId, clientRequestId, flow.toPayload(), "flow_created");
         }
 
         server.logToBackend("info", SOURCE_FLOWS, "Created flow '" + name + "'", commandId);
+        if (outputCreated) {
+            server.broadcastOutputsUpdate();
+        }
         server.broadcastGroupsUpdate();
+    }
+
+    /**
+     * @param payload a CREATE_FLOW payload
+     * @return the output the new flow sends to, or {@code null} when it gets an output of its own
+     */
+    private static String requestedOutputId(JsonNode payload) {
+        String outputId = payload.path(OUTPUT_ID).asText("");
+        return payload.hasNonNull(OUTPUT_ID) && !outputId.isBlank() ? outputId : null;
+    }
+
+    /**
+     * Checks that the name of a new flow is free in its group, renaming it when asked to.
+     *
+     * @return the name to use, or {@code null} after sending the error
+     */
+    private String uniqueFlowName(WebSocket conn, String commandId, String clientRequestId, GroupRuntime group,
+                                  String requested, boolean autoRename) {
+        String name = requested.trim();
+        List<String> takenNames = group.flowNames(null);
+        if (!UniqueNames.isTaken(takenNames, name)) {
+            return name;
+        }
+        if (!autoRename) {
+            sendDuplicateFlowName(conn, commandId, clientRequestId, name, group.id);
+            return null;
+        }
+        return UniqueNames.makeUnique(name, takenNames);
     }
 
     public void handleDeleteFlow(WebSocket conn, JsonNode payload, String commandId) {
@@ -202,6 +249,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             }
 
             closeSession(flowId);
+            ctx.getOutputMonitor().forget(flowId);
 
             server.logToBackend("info", SOURCE_FLOWS, "Deleted flow '" + flow.name + "'", commandId);
             group.flows.remove(flow);
@@ -234,15 +282,18 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 return;
             }
 
-            // Generation fields (everyTicks, event loss, template, format) apply on the next tick.
-            // Connection fields (technology, host, port, connectorConfig) apply when the group is restarted.
-            if (!applyName(conn, commandId, payload, group, flow) || !applyTechnology(conn, commandId, payload, flow)) {
+            // Generation fields such as the rate, the event loss, the template and the format apply
+            // on the next tick, and a new output when the group restarts. The connector belongs to the output.
+            if (payload.hasNonNull(TECHNOLOGY) || payload.hasNonNull(CONNECTOR_CONFIG)) {
+                server.sendError(conn, commandId, INVALID_PAYLOAD,
+                    "The connector of a flow is set in its output: change the output (UPDATE_OUTPUT) or choose another one",
+                    Map.of(FLOW_ID, flowId));
+                return;
+            }
+            if (!applyName(conn, commandId, payload, group, flow) || !applyOutput(conn, commandId, payload, flow)) {
                 return;
             }
             applySendFields(flow, payload);
-            if (payload.hasNonNull(CONNECTOR_CONFIG) && payload.get(CONNECTOR_CONFIG).isObject()) {
-                flow.connectorConfig = parseConnectorConfig(payload.get(CONNECTOR_CONFIG));
-            }
 
             if (payload.hasNonNull("enabled")) {
                 boolean enabled = payload.path("enabled").asBoolean();
@@ -287,21 +338,32 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     /**
-     * Changes the flow's connector when the payload has a technology.
+     * Points the flow to another output when the payload has the key. Applies the next time the group starts.
      *
-     * @return false when there is no connector for it (the error is sent and nothing else changes)
+     * @return false when the output does not exist (the error is sent and nothing else changes)
      */
-    private boolean applyTechnology(WebSocket conn, String commandId, JsonNode payload, FlowRuntime flow) {
-        if (!payload.hasNonNull(TECHNOLOGY)) {
+    private boolean applyOutput(WebSocket conn, String commandId, JsonNode payload, FlowRuntime flow) {
+        if (!payload.has(OUTPUT_ID)) {
             return true;
         }
-        String technology = payload.path(TECHNOLOGY).asText(flow.technology);
-        if (ctx.getConnectorCatalogService().findLatestConnector(technology).isEmpty()) {
-            ctx.getServer().sendError(conn, commandId, INVALID_PAYLOAD, "Connector not found for technology: " + technology, Map.of(TECHNOLOGY, technology));
+        JsonNode node = payload.get(OUTPUT_ID);
+        String outputId = node.isNull() ? "" : node.asText("");
+        if (outputId.isBlank()) {
+            ctx.getServer().sendError(conn, commandId, INVALID_PAYLOAD, "A flow needs an output", Map.of(FLOW_ID, flow.id));
             return false;
         }
-        flow.technology = technology;
+        SharedOutput output = ctx.getOutputsById().get(outputId);
+        if (output == null) {
+            ctx.getServer().sendError(conn, commandId, INVALID_PAYLOAD, unknownOutputMessage(outputId), Map.of(OUTPUT_ID, outputId));
+            return false;
+        }
+        flow.outputId = outputId;
+        flow.technology = output.getTechnology();
         return true;
+    }
+
+    private static String unknownOutputMessage(String outputId) {
+        return "Output not found: " + outputId;
     }
 
     /** Copies the connection target and the generation settings present in the payload. */
@@ -341,6 +403,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         String namingPattern = payload.path("namingPattern").asText("${name} (Clone ${index})");
         if (groupId == null || flowId == null) return;
 
+        String originalName;
         synchronized (ctx.getStateLock()) {
             GroupRuntime group = ctx.getGroupsById().get(groupId);
             if (group == null) {
@@ -353,6 +416,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 server.sendError(conn, commandId, NOT_FOUND, FLOW_NOT_FOUND + flowId, Map.of(FLOW_ID, flowId));
                 return;
             }
+            originalName = original.name;
 
             for (int i = 1; i <= count; i++) {
                 String newFlowId = UUID.randomUUID().toString();
@@ -382,33 +446,20 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 clone.copySendSettingsFrom(original);
                 group.flows.add(clone);
 
-                // Clone variables for this flow
-                List<Variable> flowVars = new ArrayList<>();
+                // Only its LOCAL variables: a GROUP or GLOBAL one created from the flow also has its id
+                Map<Variable, String> flowVars = new LinkedHashMap<>();
                 for (Variable variable : ctx.getVariablesById().values()) {
-                    if (original.id.equals(variable.getFlowId())) {
-                        flowVars.add(variable);
+                    if ("LOCAL".equals(variable.getScope()) && original.id.equals(variable.getFlowId())) {
+                        flowVars.put(variable, newFlowId);
                     }
                 }
-                for (Variable variable : flowVars) {
-                    String newVarId = UUID.randomUUID().toString();
-                    Variable varClone = new Variable(
-                        newVarId,
-                        variable.getName(),
-                        variable.getScope(),
-                        variable.getType(),
-                        variable.getDefaultValue(),
-                        variable.getConfig(),
-                        newFlowId,
-                        groupId
-                    );
-                    ctx.getVariablesById().put(newVarId, varClone);
-                }
+                VariableCopies.copy(ctx.getVariablesById(), flowVars, groupId);
             }
             server.persistState();
         }
 
         server.sendAck(conn, commandId, "flow_cloned");
-        server.logToBackend("info", SOURCE_FLOWS, "Cloned flow '" + flowId + "' " + count + " times", commandId);
+        server.logToBackend("info", SOURCE_FLOWS, "Cloned flow '" + originalName + "' " + count + " times", commandId);
         server.broadcastGroupsUpdate();
         server.sendVariablesUpdate();
     }
@@ -427,6 +478,11 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         }
         boolean resuming = "paused".equals(group.status);
 
+        // Every flow sends through an output: one still without (built before outputs existed) gets its own
+        if (group.flows.stream().anyMatch(flow -> flow.outputId == null)
+            && ctx.getServer().outputCommandHandler.giveOutputsToFlowsWithout()) {
+            ctx.getServer().broadcastOutputsUpdate();
+        }
         validateGroupForStart(group);
 
         ctx.getTemplateEngine().clearVariableCache();
@@ -456,8 +512,10 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             }
         }
 
-        group.dispatcher = createDispatcher(group);
+        group.setDispatcher(createDispatcher(group));
         group.startTick = 0;
+        // The start delay is waited when the group starts, not when it resumes
+        group.pendingStartDelay = resuming ? 0 : group.startDelayTicks;
         group.status = RUNNING;
     }
 
@@ -474,13 +532,17 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         // Validate all variables in the group and perform cycle detection fail-fast
         DependencyResolver resolver = new DependencyResolver();
         try {
-            resolver.resolve(reachableConfigurations(group));
+            // Messages and cycles name the variables, not their internal ids
+            resolver.resolve(reachableConfigurations(group), this::variableName);
         } catch (CyclicDependencyException e) {
-            throw new IllegalStateException("Circular dependency detected", e);
+            throw new IllegalStateException(e.getMessage(), e);
+        } catch (MissingDependencyException e) {
+            throw new IllegalStateException(BROKEN_REFERENCE + brokenReferenceMessage(group, e), e);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Broken reference detected: " + e.getMessage(), e);
+            throw new IllegalStateException(BROKEN_REFERENCE + e.getMessage(), e);
         }
         checkSharedDependencies(group);
+        checkSharedOutputs(group);
 
         // Validate flow templates for invalid sub-item access on non-FIXED_SUBSET list strategies
         for (FlowRuntime flow : group.flows) {
@@ -515,10 +577,136 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                     continue;
                 }
                 if (ctx.getTemplateEngine().findAccessibleVariable(variables, dependency, null, null, ownerGroupId) == null) {
-                    throw new IllegalStateException(sharedDependencyMessage(variable, dependency, groupScope));
+                    throw new IllegalStateException(sharedDependencyMessage(variable, variableName(dependency), groupScope));
                 }
             }
         }
+    }
+
+    /**
+     * Checks the outputs the enabled flows of the group send to: the output must exist, and
+     * the enabled flows of every group that write one file through it (File Output) need the same
+     * Message Format, which sets the kind of file.
+     *
+     * @throws IllegalStateException naming the output and the flows that do not match
+     */
+    private void checkSharedOutputs(GroupRuntime group) {
+        for (FlowRuntime flow : group.flows) {
+            // A flow still without an output gets one of its own when it starts
+            if (!flow.enabled || flow.outputId == null) {
+                continue;
+            }
+            SharedOutput output = ctx.getOutputsById().get(flow.outputId);
+            if (output == null) {
+                throw new IllegalStateException("Flow '" + flow.name + "' sends to an output that no longer exists; choose another one");
+            }
+            if (FILE_TECHNOLOGY.equalsIgnoreCase(output.getTechnology())) {
+                checkSameFileFormat(output);
+            }
+        }
+    }
+
+    /** The enabled flows of every group that use a File Output output need one file format. */
+    private void checkSameFileFormat(SharedOutput output) {
+        Map<String, String> formatByFlow = new LinkedHashMap<>();
+        for (GroupRuntime anyGroup : ctx.getGroupsById().values()) {
+            for (FlowRuntime other : anyGroup.flows) {
+                if (other.enabled && output.getId().equals(other.outputId)) {
+                    formatByFlow.put(other.name, FlowFormats.fileFormat(other.format, other.template));
+                }
+            }
+        }
+        if (new HashSet<>(formatByFlow.values()).size() > 1) {
+            throw new IllegalStateException(mixedFormatsMessage(output.getName(), formatByFlow));
+        }
+    }
+
+    /**
+     * Error raised when the flows of one File Output output use different Message Formats.
+     *
+     * @param outputName   the output
+     * @param formatByFlow the file format of each of its flows (json, xml, csv or txt)
+     * @return the user-facing message
+     */
+    public static String mixedFormatsMessage(String outputName, Map<String, String> formatByFlow) {
+        StringBuilder flows = new StringBuilder();
+        for (Map.Entry<String, String> entry : formatByFlow.entrySet()) {
+            if (!flows.isEmpty()) {
+                flows.append(", ");
+            }
+            flows.append(entry.getKey()).append(": ").append(formatLabel(entry.getValue()));
+        }
+        return "The flows of output '" + outputName + "' use different Message Formats (" + flows
+            + "). Use the same format in all of them.";
+    }
+
+    private static String formatLabel(String fileFormat) {
+        return "txt".equals(fileFormat) ? "PLAIN" : fileFormat.toUpperCase(Locale.ROOT);
+    }
+
+    /** Name of the variable with the given id; any other key (already a name) as it is. */
+    private String variableName(String key) {
+        Variable variable = ctx.getVariablesById().get(key);
+        return variable == null ? key : variable.getName();
+    }
+
+    /**
+     * The broken reference of a group that cannot start, naming the variables and where they
+     * are: the variable that reads the missing one and, when it still exists, the variable it
+     * reads (deleted, or out of the group's reach, such as a list of another group).
+     */
+    private String brokenReferenceMessage(GroupRuntime group, MissingDependencyException e) {
+        Variable owner = reachableVariable(group, e.getVariable());
+        String who = owner == null ? "Variable '" + variableName(e.getVariable()) + "'" : describe(owner);
+        who = Character.toUpperCase(who.charAt(0)) + who.substring(1);
+        String dependency = e.getDependency();
+        Variable target = ctx.getVariablesById().get(dependency);
+        if (target != null) {
+            return who + " uses the " + describe(target) + ", which the flows of group '" + group.name
+                + "' cannot use. Choose one they can use in '" + variableName(e.getVariable()) + "'.";
+        }
+        if (UUID_PATTERN.matcher(dependency).matches()) {
+            return who + " uses a variable that no longer exists. Choose another one in '"
+                + variableName(e.getVariable()) + "'.";
+        }
+        return who + " uses variable '" + dependency + "', which the flows of group '" + group.name + "' do not have.";
+    }
+
+    /** The variable the group can use with the given id or, failing that, name; null if there is none. */
+    private Variable reachableVariable(GroupRuntime group, String key) {
+        Variable byId = ctx.getVariablesById().get(key);
+        if (byId != null) {
+            return byId;
+        }
+        for (Variable variable : ctx.getVariablesById().values()) {
+            if (key.equals(variable.getName()) && isReachableFrom(group, variable)) {
+                return variable;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A variable as the user sees it: {@code variable 'x' of flow 'F' (group 'G')},
+     * {@code GROUP variable 'x' of group 'G'} or {@code GLOBAL variable 'x'}.
+     */
+    private String describe(Variable variable) {
+        String name = "'" + variable.getName() + "'";
+        if (GLOBAL_SCOPE.equalsIgnoreCase(variable.getScope())) {
+            return "GLOBAL variable " + name;
+        }
+        if (GROUP_SCOPE.equalsIgnoreCase(variable.getScope())) {
+            GroupRuntime owner = ctx.getGroupsById().get(variable.getGroupId());
+            return "GROUP variable " + name + (owner == null ? "" : " of group '" + owner.name + "'");
+        }
+        for (GroupRuntime anyGroup : ctx.getGroupsById().values()) {
+            for (FlowRuntime flow : anyGroup.flows) {
+                if (flow.id.equals(variable.getFlowId())) {
+                    return "variable " + name + " of flow '" + flow.name + "' (group '" + anyGroup.name + "')";
+                }
+            }
+        }
+        return "variable " + name;
     }
 
     /**
@@ -658,7 +846,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
      * @param flows the flows just unlocked
      */
     public void openSessionsOfUnlockedFlows(GroupRuntime group, Collection<FlowRuntime> flows) {
-        if (!RUNNING.equals(group.status) || group.dispatcher == null) {
+        if (!RUNNING.equals(group.status) || group.dispatcher() == null) {
             return;
         }
         boolean opened = false;
@@ -670,30 +858,50 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         if (opened) {
             // The parallel dispatcher only has workers for the flows that had a connector
             shutdownDispatcher(group);
-            group.dispatcher = createDispatcher(group);
+            group.setDispatcher(createDispatcher(group));
         }
     }
 
     /**
-     * Connector settings a flow's session opens with: File Output writes the file in the flow's
-     * message format (.json, .xml, .csv or .txt), not in a setting of its own.
+     * Settings of a connector session: File Output also gets the file format of the flow (.json,
+     * .xml, .csv or .txt), which is not a setting of its own.
      */
-    static Map<String, Object> sessionConfig(FlowRuntime flow) {
-        if (!FILE_TECHNOLOGY.equalsIgnoreCase(flow.technology)) {
-            return flow.connectorConfig;
+    static Map<String, Object> withFileFormat(String technology, Map<String, Object> connectorConfig, FlowRuntime flow) {
+        if (!FILE_TECHNOLOGY.equalsIgnoreCase(technology)) {
+            return connectorConfig;
         }
-        Map<String, Object> config = new LinkedHashMap<>(flow.connectorConfig);
+        Map<String, Object> config = new LinkedHashMap<>(connectorConfig);
         config.put(FORMAT, FlowFormats.fileFormat(flow.format, flow.template));
         return config;
     }
 
+    /**
+     * Where a flow sends: the connector and settings of its output.
+     *
+     * @param technology plugin id of the connector
+     * @param config     settings the session opens with
+     * @param output     the output, or null when the flow has none (or it no longer exists)
+     */
+    public record ConnectorTarget(String technology, Map<String, Object> config, SharedOutput output) {
+    }
+
+    /**
+     * @param flow a flow
+     * @return the connector the flow sends through; without an output, the connector the flow
+     *         was created with and no settings
+     */
+    public ConnectorTarget connectorTarget(FlowRuntime flow) {
+        SharedOutput output = flow.outputId == null ? null : ctx.getOutputsById().get(flow.outputId);
+        if (output == null) {
+            return new ConnectorTarget(flow.technology, Map.of(), null);
+        }
+        return new ConnectorTarget(output.getTechnology(),
+            withFileFormat(output.getTechnology(), output.getConnectorConfig(), flow), output);
+    }
+
     private boolean openFlowSession(GroupRuntime group, FlowRuntime flow) {
         try {
-            ConnectorContext context = new ConnectorContext(flow.name, group.name, ctx.getCurrentOutputDir());
-            // The session outlives this method: connectorByFlowId owns it and closeSession() closes it
-            @SuppressWarnings("java:S2095")
-            ConnectorSession session = ctx.getConnectorCatalogService()
-                .openSession(flow.technology, sessionConfig(flow), context);
+            ConnectorSession session = openOutputSession(group, flow);
             ctx.getConnectorByFlowId().put(flow.id, session);
 
             flow.connectionStatus = "connected";
@@ -706,6 +914,22 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             markConnectorError(flow, ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
         }
         return false;
+    }
+
+    /**
+     * Joins the session of the flow's output, opening it if no other flow uses it yet: the flows
+     * of one output share one session (one file, one connection). The file of a File Output output
+     * is named after the output.
+     */
+    private ConnectorSession openOutputSession(GroupRuntime group, FlowRuntime flow) throws Exception {
+        ConnectorTarget target = connectorTarget(flow);
+        SharedOutput output = target.output();
+        if (output == null) {
+            throw new IllegalStateException("This flow has no output; choose one in the flow");
+        }
+        return ctx.getSharedSessions().acquire(output.getId(), () -> ctx.getConnectorCatalogService().openSession(
+            target.technology(), target.config(),
+            new ConnectorContext(output.getName(), group.name, ctx.getCurrentOutputDir())));
     }
 
     /**
@@ -729,9 +953,10 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     private void shutdownDispatcher(GroupRuntime group) {
-        if (group.dispatcher != null) {
-            group.dispatcher.shutdown();
-            group.dispatcher = null;
+        IGroupDispatcher running = group.dispatcher();
+        if (running != null) {
+            running.shutdown();
+            group.setDispatcher(null);
         }
     }
 
@@ -773,44 +998,89 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     /**
      * Dispatches one global tick: for every running group, the enabled flows that are due on
      * this tick (one message every {@code everyTicks} ticks, counted from the group's first
-     * tick) are handed to the group's dispatcher. Dispatchers never block on network I/O, so
-     * a slow group does not delay the others. Paused and stopped groups are skipped.
+     * tick, which comes after its start delay) are handed to the group's dispatcher. Paused and
+     * stopped groups are skipped.
+     *
+     * When the groups run in parallel (project setting), each group's dispatcher gets its flows
+     * at once; dispatchers never block on network I/O, so a slow group does not delay the others.
+     * When they run sequentially, the work of the tick goes to the {@link SequentialGroupsRunner},
+     * which runs the groups one after another in the order of the group list.
      *
      * @param tickNumber sequential tick number
      * @return true if at least one message was generated or handed to a sender
      */
     @Override
     public boolean onTick(long tickNumber) {
-        List<GroupWork> work = new ArrayList<>();
+        List<SequentialGroupsRunner.GroupTick> work = new ArrayList<>();
         synchronized (ctx.getStateLock()) {
             // Snapshot under the lock; generating and publishing happen outside it
             for (GroupRuntime group : ctx.getGroupsById().values()) {
-                if (!RUNNING.equals(group.status) || group.dispatcher == null) {
-                    continue;
-                }
-                if (group.startTick == 0) {
-                    group.startTick = tickNumber;
-                }
-                List<FlowRuntime> due = new ArrayList<>();
-                for (FlowRuntime flow : group.flows) {
-                    if (flow.enabled
-                        && ctx.getConnectorByFlowId().containsKey(flow.id)
-                        && flow.isDueOn(tickNumber, group.startTick)) {
-                        due.add(flow);
-                    }
-                }
-                if (!due.isEmpty()) {
-                    // Ticks since the group started: same reference as everyTicks, used by the outage rule
-                    work.add(new GroupWork(group.dispatcher, due, tickNumber, tickNumber - group.startTick));
+                SequentialGroupsRunner.GroupTick groupWork = groupTick(group, tickNumber);
+                if (groupWork != null) {
+                    work.add(groupWork);
                 }
             }
         }
 
+        if (work.isEmpty()) {
+            return false;
+        }
+        if (ctx.getGroupsMode() == OutputMode.SEQUENTIAL) {
+            return groupsRunner().submit(work);
+        }
         boolean dispatched = false;
-        for (GroupWork groupWork : work) {
+        for (SequentialGroupsRunner.GroupTick groupWork : work) {
             dispatched |= groupWork.dispatcher().dispatch(groupWork.dueFlows(), groupWork.tickNumber(), groupWork.groupTick());
         }
         return dispatched;
+    }
+
+    /**
+     * Work of one group on a tick. Call it under the state lock.
+     *
+     * @return the flows of the group due on this tick, or {@code null} when the group is not
+     *         running, is still waiting its start delay or has no flow due
+     */
+    private SequentialGroupsRunner.GroupTick groupTick(GroupRuntime group, long tickNumber) {
+        IGroupDispatcher dispatcher = group.dispatcher();
+        if (!RUNNING.equals(group.status) || dispatcher == null) {
+            return null;
+        }
+        if (group.startTick == 0) {
+            group.startTick = tickNumber + group.pendingStartDelay;
+        }
+        if (tickNumber < group.startTick) {
+            // Still waiting its start delay
+            return null;
+        }
+        List<FlowRuntime> due = new ArrayList<>();
+        for (FlowRuntime flow : group.flows) {
+            if (flow.enabled
+                && ctx.getConnectorByFlowId().containsKey(flow.id)
+                && flow.isDueOn(tickNumber, group.startTick)) {
+                due.add(flow);
+            }
+        }
+        // Ticks since the group started: same reference as everyTicks, used by the outage rule
+        return due.isEmpty() ? null
+            : new SequentialGroupsRunner.GroupTick(group, dispatcher, due, tickNumber, tickNumber - group.startTick);
+    }
+
+    private synchronized SequentialGroupsRunner groupsRunner() {
+        if (groupsRunner == null) {
+            groupsRunner = new SequentialGroupsRunner(messageHandler, SequentialGroupsRunner.DEFAULT_TICK_CAPACITY);
+        }
+        return groupsRunner;
+    }
+
+    /**
+     * Stops the sequential groups runner, if it was started. Called when the engine shuts down.
+     */
+    public synchronized void shutdown() {
+        if (groupsRunner != null) {
+            groupsRunner.shutdown();
+            groupsRunner = null;
+        }
     }
 
     /**
@@ -855,8 +1125,21 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             session.close();
         } catch (Exception ex) {
             ctx.getTotalErrors().incrementAndGet();
-            ctx.getServer().logToBackend("warn", "CONNECTORS", "Failed to close connector of flow " + flowId + ": " + ex.getMessage(), null);
+            ctx.getServer().logToBackend("warn", "CONNECTORS",
+                "Failed to close connector of flow '" + flowName(flowId) + "': " + ex.getMessage(), null);
         }
+    }
+
+    /** Name of the flow with the given id, or the id when no group has it (already deleted). */
+    private String flowName(String flowId) {
+        for (GroupRuntime group : ctx.getGroupsById().values()) {
+            for (FlowRuntime flow : group.flows) {
+                if (flow.id.equals(flowId)) {
+                    return flow.name;
+                }
+            }
+        }
+        return flowId;
     }
 
     /**

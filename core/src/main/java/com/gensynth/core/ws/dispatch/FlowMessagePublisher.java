@@ -6,6 +6,7 @@ import com.gensynth.plugin.api.ConnectorSession;
 import com.gensynth.core.ws.BridgeContext;
 import com.gensynth.core.ws.runtime.FlowRuntime;
 import com.gensynth.core.ws.runtime.GroupRuntime;
+import com.gensynth.core.ws.runtime.OutputMonitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,8 +65,10 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
             return payload;
         } catch (Exception ex) {
             // Error state first, so whoever sees the failed counter also sees the error
-            markError(flow, "Message generation failed: " + ex.getMessage());
+            String error = "Message generation failed: " + ex.getMessage();
+            markError(flow, error);
             flow.failed.incrementAndGet();
+            ctx.getOutputMonitor().add(flow, group, tickNumber, OutputMonitor.Result.FAILED, error, null);
             return null;
         }
     }
@@ -77,9 +80,12 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
             // The group was stopped: the message stays as generated but not sent
             return;
         }
+        // Global tick of the message: the group's first tick plus the ticks since then
+        long tick = group.startTick + groupTick;
         if (flow.shouldDrop(groupTick, ThreadLocalRandom.current().nextDouble(100))) {
             // Event loss: the message was generated (and consumed {{n}}) but is never sent
             flow.dropped.incrementAndGet();
+            ctx.getOutputMonitor().add(flow, group, tick, OutputMonitor.Result.DROPPED, null, payload);
             if (logger.isDebugEnabled() && shouldLog(lastDropLogByFlowId, flow.id, DROP_LOG_THROTTLE_MS)) {
                 logger.debug("[{} - {}] Message dropped by event loss (group tick {})", group.name, flow.name, groupTick);
             }
@@ -96,13 +102,16 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
                 // The group was stopped while publishing; not a real error
                 return;
             }
-            markError(flow, "Publish failed: " + ex.getMessage());
+            String error = "Publish failed: " + ex.getMessage();
+            markError(flow, error);
             flow.failed.incrementAndGet();
+            ctx.getOutputMonitor().add(flow, group, tick, OutputMonitor.Result.FAILED, error, payload);
             return;
         }
 
         long now = System.nanoTime();
         flow.recordSent(now);
+        ctx.getOutputMonitor().add(flow, group, tick, OutputMonitor.Result.SENT, null, payload);
         flow.latency = (int) Math.max(1L, TimeUnit.NANOSECONDS.toMillis(now - startedAt));
         flow.connectionStatus = "connected";
         flow.hasError = false;

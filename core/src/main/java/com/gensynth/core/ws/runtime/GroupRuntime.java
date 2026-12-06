@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
 import java.util.Set;
 
@@ -28,11 +29,21 @@ public class GroupRuntime {
     /** Sequential order wire value ("flow", "random" or "generated"); applied when the group starts. */
     public String sequentialOrder = SequentialOrder.FLOW.wireValue();
     public boolean enabled;
+    /** Ticks the group waits after it starts from stopped before sending; applied when the group starts. */
+    public int startDelayTicks;
     public final List<FlowRuntime> flows = new ArrayList<>();
-    /** Sends the messages of the group while it runs; null while stopped or paused. Guarded by the state lock. */
-    public IGroupDispatcher dispatcher;
-    /** First tick seen since the group started (0 = not seen yet). Guarded by the state lock. */
+    /**
+     * Sends the messages of the group while it runs; null while stopped or paused. Changed under
+     * the state lock; atomic because the sequential groups runner reads it without the lock.
+     */
+    private final AtomicReference<IGroupDispatcher> dispatcher = new AtomicReference<>();
+    /**
+     * First tick on which the group sends since it started: the first tick seen plus the start
+     * delay (0 = no tick seen yet). Guarded by the state lock.
+     */
     public long startTick;
+    /** Start delay of the current run: {@link #startDelayTicks}, or 0 when resuming from paused. */
+    public int pendingStartDelay;
 
     public GroupRuntime(String id, String name, String status, String description, int threads, String outputMode, boolean enabled) {
         this.id = id;
@@ -42,6 +53,24 @@ public class GroupRuntime {
         this.threads = threads;
         this.outputMode = OutputMode.fromValue(outputMode).wireValue();
         this.enabled = enabled;
+    }
+
+    /**
+     * Dispatcher that sends the messages of the group while it runs.
+     *
+     * @return the dispatcher, or {@code null} while the group is stopped or paused
+     */
+    public IGroupDispatcher dispatcher() {
+        return dispatcher.get();
+    }
+
+    /**
+     * Replaces the dispatcher of the group. Call it under the state lock.
+     *
+     * @param newDispatcher the dispatcher of the new run, or {@code null} when the group stops or pauses
+     */
+    public void setDispatcher(IGroupDispatcher newDispatcher) {
+        dispatcher.set(newDispatcher);
     }
 
     /**
@@ -101,6 +130,7 @@ public class GroupRuntime {
             definition.isEnabled()
         );
         runtime.sequentialOrder = definition.getSequentialOrder();
+        runtime.startDelayTicks = definition.getStartDelayTicks();
 
         for (FlowDefinition flowDefinition : definition.getAllFlows().values()) {
             runtime.flows.add(FlowRuntime.fromDefinition(flowDefinition));
@@ -113,6 +143,7 @@ public class GroupRuntime {
         GroupDefinition definition = new GroupDefinition(id, name, description, threads, outputMode);
         definition.setEnabled(enabled);
         definition.setSequentialOrder(sequentialOrder);
+        definition.setStartDelayTicks(startDelayTicks);
         for (FlowRuntime flow : flows) {
             definition.addFlow(flow.toDefinition(id));
         }
@@ -129,6 +160,7 @@ public class GroupRuntime {
         payload.put("threads", threads);
         payload.put("outputMode", outputMode);
         payload.put("sequentialOrder", sequentialOrder);
+        payload.put("startDelayTicks", startDelayTicks);
         payload.put("enabled", enabled);
 
         List<Map<String, Object>> flowPayload = new ArrayList<>();

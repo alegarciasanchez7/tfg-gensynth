@@ -11,7 +11,8 @@ import type {
   TracePayload,
   UpdateStatusPayload,
 } from '../../core/types';
-import type { Variable, ProjectSettings } from '../../types';
+import type { Variable, ProjectSettings, SharedOutput } from '../../types';
+import { normalizeOutputsFromSnapshot } from '../../core/fileStorage';
 import { normalizeProjectSettings } from '../../core/tickSettings';
 import type { AppState, AppAction } from '../reducer';
 import { mapGroupsFromCore } from '../helpers/groupHelpers';
@@ -169,6 +170,7 @@ export function useBridgeSubscriptions({
             groups: serverGroups,
             variables: serverVariables,
             settings: snapshot.settings ? normalizeProjectSettings(snapshot.settings) : undefined,
+            outputs: snapshot.outputs ? normalizeOutputsFromSnapshot(snapshot.outputs) : undefined,
             outputFolder: snapshot.outputFolder,
             connectorCatalog: snapshot.connectorCatalog,
             metrics: snapshot.metrics,
@@ -238,6 +240,10 @@ export function useBridgeSubscriptions({
       
       bridge.on('settings-update', (settings: ProjectSettings) => {
         dispatch({ type: 'SET_SETTINGS', payload: normalizeProjectSettings(settings) });
+      }),
+
+      bridge.on('outputs-update', (outputs: SharedOutput[]) => {
+        dispatch({ type: 'SET_OUTPUTS', payload: normalizeOutputsFromSnapshot(outputs) });
       }),
 
       bridge.on('update-status', (status: UpdateStatusPayload) => {

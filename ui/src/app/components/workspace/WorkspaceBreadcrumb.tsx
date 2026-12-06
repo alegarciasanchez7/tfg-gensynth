@@ -1,5 +1,5 @@
 import { ChevronRight, Home } from 'lucide-react';
-import type { Selection, Group, Variable } from '../../types';
+import type { Selection, Group, SharedOutput, Variable } from '../../types';
 
 interface WorkspaceBreadcrumbProps {
   selection: Selection;
@@ -8,6 +8,8 @@ interface WorkspaceBreadcrumbProps {
   onSelectGroup: (groupId: string) => void;
   onSelectFlow: (groupId: string, flowId: string) => void;
   onClearSelection: () => void;
+  /** Outputs, to name the selected one. */
+  outputs?: SharedOutput[];
 }
 
 export function WorkspaceBreadcrumb({
@@ -17,6 +19,7 @@ export function WorkspaceBreadcrumb({
   onSelectGroup,
   onSelectFlow,
   onClearSelection,
+  outputs = [],
 }: Readonly<WorkspaceBreadcrumbProps>) {
   const findGroup = (id?: string) => groups.find(g => g.id === id);
   const findFlow = (gId?: string, fId?: string) => groups.find(g => g.id === gId)?.flows.find(f => f.id === fId);
@@ -73,6 +76,11 @@ export function WorkspaceBreadcrumb({
           () => onSelectFlow(selection.groupId!, flow.id),
           isLast
         );
+      })()}
+
+      {selection.type === 'output' && (() => {
+        const output = outputs.find(o => o.id === selection.outputId);
+        return output ? renderSegment(`OUTPUT · ${output.name}`, undefined, true) : null;
       })()}
 
       {selection.variableId && (() => {

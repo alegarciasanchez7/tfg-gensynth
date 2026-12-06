@@ -10,15 +10,15 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { Input } from '../../../ui/input';
-import type { Group, Flow } from '../../../../types';
+import type { Group, Flow, SharedOutput } from '../../../../types';
 import type { ConnectorPluginDescriptor } from '../../../../core/types';
-import { ConnectorConfigForm } from '../../../common/ConnectorConfigForm';
 import { NamingPatternFields } from '../../../common/NamingPatternFields';
 import { buildPatternNames } from '../../../../core/namingPattern';
-import { defaultConnectorConfig, validateConnectorConfig } from '../../../../core/connectorFields';
 import { findFlowNameConflict } from '../../../../core/flowNames';
 import { commandErrorMessage } from '../../../../core/errorMessage';
-import type { CreateFlowHandler } from '../../../../context/crudTypes';
+import type { CreateFlowHandler, CreateOutputOptions } from '../../../../context/crudTypes';
+import { NewOutputFields } from './NewOutputFields';
+import { useNewOutputForm } from './useNewOutputForm';
 
 const DEFAULT_REPEAT_COUNT = '2';
 const DEFAULT_REPEAT_PATTERN = '${name} ${index}';
@@ -36,46 +36,29 @@ function dialogDescription(repeat: boolean | undefined, groupId: string | undefi
   return `Create a new flow inside ${where}.`;
 }
 
-/** The props and the chosen connector that the form follows. */
-interface FormSyncInputs {
-  open: boolean;
-  groupId: string | undefined;
-  flowTechnology: string;
-  latestConnectors: ConnectorPluginDescriptor[];
-}
+/** Value of the Output select that creates a new output with the flow. */
+const NEW_OUTPUT = '__new__';
 
-/** What the form does when its inputs change. */
-interface FormSyncHandlers {
-  /** A new groupId was given: select that group. */
-  onGroupChange: (groupId: string) => void;
-  /** Another connector (or a new catalog) was chosen: its default configuration. */
-  onConnectorChange: (config: Record<string, unknown>) => void;
-  /** The dialog was closed: reset the form. */
-  onClose: () => void;
+/** Line under the Output select: what the chosen output means for the new flows. */
+function outputHint(chosenOutput: SharedOutput | null, repeat: boolean): string {
+  if (chosenOutput) return `It sends with the connector and settings of "${chosenOutput.name}".`;
+  return repeat ? 'A new output, created with the flows; all of them send to it.' : 'A new output, created with the flow.';
 }
 
 /**
- * Keeps the form in sync with its inputs while rendering (instead of in effects): follows a new
- * groupId, loads the defaults of the chosen connector and resets the form when the dialog closes.
+ * Keeps the form in sync with its props while rendering (instead of in effects): follows a new
+ * groupId and resets the form when the dialog closes.
  */
-function useFormSync(inputs: FormSyncInputs, handlers: FormSyncHandlers): void {
-  const [synced, setSynced] = useState(inputs);
-  const dialogChanged = synced.open !== inputs.open || synced.groupId !== inputs.groupId;
-  const connectorChanged = synced.flowTechnology !== inputs.flowTechnology || synced.latestConnectors !== inputs.latestConnectors;
-  if (!dialogChanged && !connectorChanged) return;
+function useFormSync(open: boolean, groupId: string | undefined, onGroupChange: (groupId: string) => void, onClose: () => void): void {
+  const [synced, setSynced] = useState({ open, groupId });
+  if (synced.open === open && synced.groupId === groupId) return;
 
-  setSynced(inputs);
-  if (inputs.groupId && synced.groupId !== inputs.groupId) {
-    handlers.onGroupChange(inputs.groupId);
+  setSynced({ open, groupId });
+  if (groupId && synced.groupId !== groupId) {
+    onGroupChange(groupId);
   }
-  if (connectorChanged) {
-    const descriptor = inputs.flowTechnology
-      ? inputs.latestConnectors.find((c) => c.pluginId === inputs.flowTechnology)
-      : undefined;
-    handlers.onConnectorChange(descriptor ? defaultConnectorConfig(descriptor.fields) : {});
-  }
-  if (dialogChanged && !inputs.open) {
-    handlers.onClose();
+  if (!open) {
+    onClose();
   }
 }
 
@@ -91,6 +74,10 @@ interface CreateFlowDialogProps {
   onSelectFlow?: (groupId: string, flowId: string) => void;
   /** Repeater mode: creates N flows with the same initial configuration and a naming pattern. */
   repeat?: boolean;
+  /** Outputs the new flow may send to. */
+  outputs?: readonly SharedOutput[];
+  /** Creates the new output chosen with "+ New output" before the flows. */
+  onCreateOutput?: (options: CreateOutputOptions) => Promise<SharedOutput>;
 }
 
 export function CreateFlowDialog({
@@ -102,39 +89,38 @@ export function CreateFlowDialog({
   onCreateFlow,
   onSelectFlow,
   repeat = false,
+  outputs = [],
+  onCreateOutput,
 }: Readonly<CreateFlowDialogProps>) {
   const [selectedGroupId, setSelectedGroupId] = useState(groupId || '');
   const [flowName, setFlowName] = useState('');
-  const [flowTechnology, setFlowTechnology] = useState('');
   const [flowEveryTicks, setFlowEveryTicks] = useState('1');
   const [repeatCount, setRepeatCount] = useState(DEFAULT_REPEAT_COUNT);
   const [repeatPattern, setRepeatPattern] = useState(DEFAULT_REPEAT_PATTERN);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [connectorConfig, setConnectorConfig] = useState<Record<string, unknown>>({});
+  // The output of the new flows: one of the project, or a new one (the default when there is none)
+  const [outputChoice, setOutputChoice] = useState('');
+  const chosenOutput = outputs.find((output) => output.id === outputChoice)
+    ?? (outputChoice === NEW_OUTPUT ? null : outputs[0] ?? null);
+  // The new output is named after the flow unless another name is typed
+  const newOutput = useNewOutputForm(latestConnectors, outputs, flowName);
 
-  const selectedConnector = latestConnectors.find((c) => c.pluginId === flowTechnology);
-
-  useFormSync({ open, groupId, flowTechnology, latestConnectors }, {
-    onGroupChange: setSelectedGroupId,
-    onConnectorChange: setConnectorConfig,
-    onClose: () => {
-      setFlowName('');
-      setFlowTechnology('');
-      setConnectorConfig({});
-      setFlowEveryTicks('1');
-      setRepeatCount(DEFAULT_REPEAT_COUNT);
-      setRepeatPattern(DEFAULT_REPEAT_PATTERN);
-      setIsSubmitting(false);
-      if (!groupId) {
-        setSelectedGroupId('');
-      }
-    },
+  useFormSync(open, groupId, setSelectedGroupId, () => {
+    setFlowName('');
+    setFlowEveryTicks('1');
+    setRepeatCount(DEFAULT_REPEAT_COUNT);
+    setRepeatPattern(DEFAULT_REPEAT_PATTERN);
+    setIsSubmitting(false);
+    setOutputChoice('');
+    newOutput.reset();
+    if (!groupId) {
+      setSelectedGroupId('');
+    }
   });
 
   const everyTicksValid = isPositiveInteger(flowEveryTicks);
   const repeatValid = !repeat || (isPositiveInteger(repeatCount) && repeatPattern.trim() !== '');
-  const connectorValid = Boolean(selectedConnector)
-    && Object.keys(validateConnectorConfig(selectedConnector?.fields ?? [], connectorConfig)).length === 0;
+  const outputValid = chosenOutput !== null || (newOutput.valid && onCreateOutput !== undefined);
 
   // Flow names must be unique inside the group (the Core rejects duplicates too). The Repeater
   // instead asks the Core to rename taken names with a " (2)" suffix, shown in its preview
@@ -143,9 +129,24 @@ export function CreateFlowDialog({
   const existingNames = existingFlows.map((f) => f.name);
   const nameError = repeat ? null : findFlowNameConflict(existingFlows, flowName);
 
+  /** The chosen output, or the new one created now (null if it could not be created). */
+  const outputOfNewFlows = async (): Promise<SharedOutput | null> => {
+    if (chosenOutput) return chosenOutput;
+    if (!onCreateOutput) return null;
+    try {
+      const output = await onCreateOutput(newOutput.options());
+      // If the flow then fails, trying again uses this output instead of creating another one
+      setOutputChoice(output.id);
+      return output;
+    } catch (error) {
+      toast.error(commandErrorMessage(error, 'Unable to create the output'));
+      return null;
+    }
+  };
+
   const handleCreateFlow = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    if (isSubmitting || !everyTicksValid || !repeatValid || !connectorValid || !selectedConnector || nameError) return;
+    if (isSubmitting || !everyTicksValid || !repeatValid || !outputValid || nameError) return;
     const targetGroupId = groupId || selectedGroupId;
     if (!targetGroupId) {
       toast.error('Please select a group first');
@@ -158,19 +159,25 @@ export function CreateFlowDialog({
       : [flowName.trim()];
 
     setIsSubmitting(true);
+    // A new output is created first: every flow made here sends to it
+    const output = await outputOfNewFlows();
+    if (!output) {
+      setIsSubmitting(false);
+      return;
+    }
     const created: Flow[] = [];
     try {
       // One after another so the flows keep the order of their names
       for (const name of names) {
-        created.push(await onCreateFlow(targetGroupId, {
+        created.push(await onCreateFlow(targetGroupId, { // NOSONAR: one after another on purpose, to keep the order
           name,
-          technology: flowTechnology.trim(),
-          // Legacy host/port/topic: the destination is part of the connector configuration.
+          technology: output.technology,
+          // Legacy host/port/topic: the destination is part of the output's settings.
           // Legacy interval/burst are left out: generation is paced by the global tick clock.
           host: '',
           port: 0,
           template: '{}',
-          connectorConfig,
+          outputId: output.id,
           everyTicks,
           autoRename: repeat, // the Repeater never fails on a taken name
         }));
@@ -270,34 +277,28 @@ export function CreateFlowDialog({
               </div>
 
               <div className="space-y-2 sm:col-span-2">
-                <label className="text-xs text-[var(--c-tx3)]" htmlFor="flow-connector">
-                  Connector
+                <label className="text-xs text-[var(--c-tx3)]" htmlFor="flow-output">
+                  Output
                 </label>
                 <select
-                  id="flow-connector"
-                  value={flowTechnology}
-                  onChange={(event) => setFlowTechnology(event.target.value)}
+                  id="flow-output"
+                  value={chosenOutput?.id ?? NEW_OUTPUT}
+                  onChange={(event) => setOutputChoice(event.target.value)}
                   className="flex h-9 w-full rounded-md border border-[var(--c-br1)] bg-[var(--c-bg1)] px-3 py-2 text-sm text-[var(--c-tx1)] shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500"
-                  required
-                  disabled={latestConnectors.length === 0}
                 >
-                  <option value="">{latestConnectors.length > 0 ? 'Select a connector...' : 'No connectors installed'}</option>
-                  {latestConnectors.map((connector) => (
-                    <option key={connector.pluginId} value={connector.pluginId}>
-                      {connector.displayName} ({connector.pluginId}@{connector.pluginVersion})
+                  {outputs.map((output) => (
+                    <option key={output.id} value={output.id}>
+                      {output.name} · {latestConnectors.find((c) => c.pluginId === output.technology)?.displayName ?? output.technology}
                     </option>
                   ))}
+                  <option value={NEW_OUTPUT}>+ New output</option>
                 </select>
+                <p className="text-[10px] text-[var(--c-tx4)]">{outputHint(chosenOutput, repeat)}</p>
               </div>
 
-              {selectedConnector && (
-                <div className="sm:col-span-2 pt-1">
-                  <ConnectorConfigForm
-                    key={selectedConnector.pluginId}
-                    connector={selectedConnector}
-                    config={connectorConfig}
-                    onChange={setConnectorConfig}
-                  />
+              {!chosenOutput && (
+                <div className="sm:col-span-2 rounded border border-[var(--c-br1)] p-3">
+                  <NewOutputFields form={newOutput} connectors={latestConnectors} namePlaceholder={flowName.trim() || 'Same as the flow'} />
                 </div>
               )}
             </div>
@@ -335,10 +336,9 @@ export function CreateFlowDialog({
                 isSubmitting
                 || (!groupId && !selectedGroupId)
                 || !flowName.trim()
-                || !flowTechnology.trim()
                 || !everyTicksValid
                 || !repeatValid
-                || !connectorValid
+                || !outputValid
                 || nameError !== null
               }
               className="bg-cyan-600 hover:bg-cyan-700 text-white"

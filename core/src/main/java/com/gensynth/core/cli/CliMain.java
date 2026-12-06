@@ -3,19 +3,16 @@ package com.gensynth.core.cli;
 import com.gensynth.core.config.AppEdition;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.connectors.plugin.PluginInstallerImpl;
-import com.gensynth.core.ws.UiBridgeWebSocketServer;
+import com.gensynth.core.util.LogFiles;
 import org.jline.terminal.Terminal;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
 import java.io.Console;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Set;
@@ -27,8 +24,6 @@ import java.util.Set;
  */
 public final class CliMain {
 
-    /** slf4j-simple setting with the file that receives the log (stderr by default). */
-    private static final String LOG_FILE_PROPERTY = "org.slf4j.simpleLogger.logFile";
     /** System property set by every jpackage launcher with the application version. */
     private static final String VERSION_PROPERTY = "jpackage.app-version";
 
@@ -110,6 +105,8 @@ public final class CliMain {
     /**
      * @return the standard output: the shell's own output for the user, which is not a log
      */
+    // The shell writes to the terminal on purpose: its output is for the user, not a log
+    @SuppressWarnings("java:S106")
     private static PrintStream standardOutput() {
         return System.out;
     }
@@ -159,35 +156,24 @@ public final class CliMain {
      *
      * @return the original standard error, for the messages meant for the user
      */
+    // The original standard error is kept for the messages meant for the user
+    @SuppressWarnings("java:S106")
     private static PrintStream redirectLogToFile() {
         // Kept for the messages meant for the user: the log takes over the standard error below
         PrintStream console = System.err;
-        if (System.getProperty(LOG_FILE_PROPERTY) != null) {
+        if (System.getProperty(LogFiles.LOG_FILE_PROPERTY) != null) {
             return console;
         }
-        Path logFile = AppPaths.current().dataHome().resolve("logs").resolve("cli.log");
+        Path logFile = AppPaths.current().logsDir().resolve("cli.log");
         try {
-            System.setErr(openAppending(logFile));
+            System.setErr(LogFiles.openAppending(logFile));
         } catch (IOException e) {
             // Keep the default (stderr) rather than failing to start
             return console;
         }
-        System.setProperty(LOG_FILE_PROPERTY, "System.err");
-        System.setProperty("org.slf4j.simpleLogger.showDateTime", "true");
-        System.setProperty("org.slf4j.simpleLogger.dateTimeFormat", "yyyy-MM-dd HH:mm:ss.SSS");
-        // The engine logs message previews at INFO (up to 4 per second and flow): keep only its
-        // warnings and errors, or the file would keep growing during a long simulation
-        System.setProperty("org.slf4j.simpleLogger.log." + UiBridgeWebSocketServer.class.getName(), "warn");
+        System.setProperty(LogFiles.LOG_FILE_PROPERTY, "System.err");
+        // The file keeps growing with each session: leave the engine's message previews out
+        LogFiles.configure(true);
         return console;
-    }
-
-    /**
-     * @param logFile the log file, created with its folder if missing
-     * @return a stream that writes at the end of the file
-     * @throws IOException if the file cannot be opened
-     */
-    static PrintStream openAppending(Path logFile) throws IOException {
-        Files.createDirectories(logFile.getParent());
-        return new PrintStream(new FileOutputStream(logFile.toFile(), true), true, StandardCharsets.UTF_8);
     }
 }

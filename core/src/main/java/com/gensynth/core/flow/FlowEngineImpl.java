@@ -187,6 +187,8 @@ public class FlowEngineImpl implements IFlowEngine, ILifecycleListener {
      * Execute (start) a group - all its enabled flows will run.
      * Each flow in the group will run on its own virtual thread.
      */
+    // Catches Throwable on purpose: an Error escaping a submitted task would be lost in its Future
+    @SuppressWarnings("java:S1181")
     public void executeGroup(String groupId) {
         if (!canExecute()) {
             throw new IllegalStateException(

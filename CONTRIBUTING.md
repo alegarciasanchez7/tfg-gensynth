@@ -89,7 +89,14 @@ java -cp "target/classes:target/dependency/*" com.gensynth.core.App --desktop   
 ```
 
 A GenSynth window opens. The first start downloads the embedded browser into `core/jcef-bundle`,
-so it can take a moment.
+so it can take a moment. The log is shown in the terminal and also written to
+`core/logs/desktop.log` (the one of the session before stays as `desktop.previous.log`).
+
+> [!IMPORTANT]
+> **On macOS** the embedded browser needs internal AWT classes: add
+> `--add-opens=java.desktop/sun.awt=ALL-UNNAMED --add-opens=java.desktop/sun.lwawt=ALL-UNNAMED --add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED`
+> before `-cp`, or the window stays empty. `scripts/unix/run-desktop.sh` and the macOS installer
+> already add them.
 
 > [!IMPORTANT]
 > **Using a JetBrains Runtime (JBR) JDK?** It already contains its own embedded browser and the

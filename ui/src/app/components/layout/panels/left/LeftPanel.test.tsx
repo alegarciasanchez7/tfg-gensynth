@@ -15,17 +15,23 @@ vi.mock('sonner', () => ({
   },
 }));
 
-const { mockUseApp } = vi.hoisted(() => ({
-  mockUseApp: vi.fn(() => ({
+const { mockUseApp, createOutput } = vi.hoisted(() => {
+  const createOutput = vi.fn(async (options: object) => ({ ...options, id: 'out-1' }));
+  return { createOutput, mockUseApp: vi.fn(() => ({
     actions: {
       registerTemplateEditor: vi.fn(),
       insertVariable: vi.fn(),
+      createOutput,
     },
     state: {
       groups: [],
+      outputs: [],
+      selection: { type: 'none' },
+      latestConnectors: [],
+      dirtyItems: { groupIds: new Set(), flowIds: new Set(), variableIds: new Set(), outputIds: new Set() },
     },
-  })),
-}));
+  })) };
+});
 
 vi.mock('../../../../context', () => ({
   useApp: () => mockUseApp(),
@@ -41,6 +47,7 @@ describe('LeftPanel', () => {
     threads: 2,
     outputMode: 'parallel',
     sequentialOrder: 'flow' as const,
+    startDelayTicks: 0,
     expanded: true,
     enabled: true,
     flows: [],
@@ -97,6 +104,7 @@ describe('LeftPanel', () => {
     onUpdateFlowConfig: vi.fn(),
     onCloneGroup: vi.fn(),
     onCloneFlow: vi.fn(),
+    onCreateOutput: vi.fn(async (options: object) => ({ ...options, id: 'out-1' }) as never),
     onCreateFlow: vi.fn(async (_groupId: string, { name }: CreateFlowOptions): Promise<Flow> => ({
       id: 'flow-1',
       name,
@@ -119,32 +127,33 @@ describe('LeftPanel', () => {
     vi.clearAllMocks();
   });
 
-  it('allows selecting a connector when creating a flow and sends the config', async () => {
+  it('creates the flow with a new output and its settings', async () => {
     const user = userEvent.setup();
 
     render(<LeftPanel {...baseProps} />);
 
     await user.click(screen.getByRole('button', { name: /add flow/i }));
 
+    // No outputs yet: a new File Output, created with the flow
     const connectorSelect = await screen.findByRole('combobox', { name: /connector/i });
-    expect(connectorSelect).toHaveValue('');
-
-    await user.selectOptions(connectorSelect, 'file');
     expect(connectorSelect).toHaveValue('file');
 
     await user.type(screen.getByLabelText(/^name$/i), 'Output flow');
     await user.click(screen.getByRole('button', { name: /create flow/i }));
 
+    await vi.waitFor(() => expect(baseProps.onCreateFlow).toHaveBeenCalled());
+    expect(createOutput).toHaveBeenCalledWith({
+      name: 'Output flow',
+      technology: 'file',
+      connectorConfig: { outputDir: './outputs', format: 'json' },
+    });
     expect(baseProps.onCreateFlow).toHaveBeenCalledWith('g1', {
       name: 'Output flow',
       technology: 'file',
-      host: '', // legacy host/port/topic: the destination is part of the connector configuration
+      host: '', // legacy host/port/topic: the destination is part of the output's settings
       port: 0,
       template: '{}',
-      connectorConfig: {
-        outputDir: './outputs',
-        format: 'json',
-      },
+      outputId: 'out-1',
       everyTicks: 1,
       autoRename: false, // only the Repeater renames taken names
     });
@@ -163,10 +172,10 @@ describe('LeftPanel', () => {
     expect(dialog).toHaveTextContent('Create a new flow inside "Payments".');
     expect(screen.queryByLabelText('Group')).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: /connector/i }), 'file');
     await user.type(screen.getByLabelText(/^name$/i), 'Sensor 1');
     await user.click(screen.getByRole('button', { name: /create flow/i }));
 
+    await vi.waitFor(() => expect(baseProps.onCreateFlow).toHaveBeenCalled());
     expect(baseProps.onCreateFlow.mock.calls[0][0]).toBe('g2');
   });
 
@@ -211,5 +220,42 @@ describe('LeftPanel', () => {
     expect(await screen.findByRole('dialog', { name: 'Repeater' })).toBeInTheDocument();
     expect(screen.getByLabelText('Number of flows')).toHaveValue(2);
     expect(screen.getByRole('button', { name: 'Create 2 flows' })).toBeDisabled();
+  });
+
+  it('moves a group down from its menu and offers no move past the ends', async () => {
+    const user = userEvent.setup();
+    const onReorderGroups = vi.fn(async () => undefined);
+    const second: Group = { ...group, id: 'g2', name: 'Payments', expanded: false };
+
+    render(<LeftPanel {...baseProps} groups={[{ ...group, expanded: false }, second]} onReorderGroups={onReorderGroups} />);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for group Orders' }));
+    expect(await screen.findByRole('menuitem', { name: /move up/i })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('menuitem', { name: /move down/i }));
+
+    expect(onReorderGroups).toHaveBeenCalledWith(['g2', 'g1']);
+  });
+
+  it('shows no move items when the groups cannot be reordered', async () => {
+    const user = userEvent.setup();
+    render(<LeftPanel {...baseProps} />);
+
+    await user.click(screen.getByRole('button', { name: 'Actions for group Orders' }));
+    await screen.findByRole('menuitem', { name: /repeater/i });
+
+    expect(screen.queryByRole('menuitem', { name: /move up/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the position of each group when the groups run sequentially', () => {
+    const second: Group = { ...group, id: 'g2', name: 'Payments', expanded: false };
+    const { unmount } = render(<LeftPanel {...baseProps} groups={[group, second]} />);
+    expect(screen.queryByText(/Groups run sequentially/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Sends in position/)).not.toBeInTheDocument();
+    unmount();
+
+    render(<LeftPanel {...baseProps} groups={[group, second]} groupsRunSequentially />);
+
+    expect(screen.getByText('Groups run sequentially: 1 → 2 on each tick')).toBeInTheDocument();
+    expect(screen.getByTitle('Sends in position 2 on each tick (Groups run: Sequential)')).toHaveTextContent('2.');
   });
 });

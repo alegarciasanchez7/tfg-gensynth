@@ -26,6 +26,7 @@ const group: Group = {
   threads: 1,
   outputMode: 'parallel',
   sequentialOrder: 'flow' as const,
+  startDelayTicks: 0,
   flows: [],
   expanded: false,
   enabled: true,
@@ -36,7 +37,7 @@ function renderItem(
   onSelectGroup = vi.fn(),
   item: Group = group,
 ) {
-  mockUseApp.mockReturnValue({ state: { flowMetrics: undefined, dirtyItems: undefined } });
+  mockUseApp.mockReturnValue({ state: { flowMetrics: undefined, dirtyItems: undefined, outputs: [] }, actions: { createOutput: vi.fn() } });
   return render(
     <GroupItem
       group={item}
@@ -97,20 +98,19 @@ describe('GroupItem', () => {
     }
   });
 
-  it('selects the group from the keyboard, but not when the key comes from its menu button', () => {
+  it('is a native button that selects the group, with its menu outside it', () => {
     const onSelectGroup = vi.fn();
     renderItem(vi.fn(async () => undefined), onSelectGroup);
-    const menuButton = screen.getByRole('button', { name: 'Actions for group Orders' });
-    const row = menuButton.closest('[role="button"]') as HTMLElement;
-    expect(row).toHaveAttribute('tabindex', '0');
+    const row = screen.getByText('Orders').closest('button') as HTMLElement;
+    expect(row).toHaveAttribute('type', 'button');
 
-    fireEvent.keyDown(row, { key: 'Enter' });
-    fireEvent.keyDown(row, { key: ' ' });
-    expect(onSelectGroup).toHaveBeenCalledTimes(2);
+    fireEvent.click(row);
     expect(onSelectGroup).toHaveBeenCalledWith('g1');
 
-    fireEvent.keyDown(menuButton, { key: 'Enter' });
-    expect(onSelectGroup).toHaveBeenCalledTimes(2);
+    const menuButton = screen.getByRole('button', { name: 'Actions for group Orders' });
+    expect(row).not.toContainElement(menuButton);
+    fireEvent.click(menuButton);
+    expect(onSelectGroup).toHaveBeenCalledTimes(1);
   });
 
   it('renders a group with an unknown status instead of crashing', () => {

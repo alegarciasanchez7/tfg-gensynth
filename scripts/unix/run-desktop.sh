@@ -80,6 +80,12 @@ if is_jetbrains_runtime; then
         break
     done
 fi
+if [ "$(uname -s)" = "Darwin" ]; then
+    # On macOS JCEF reaches the native window through internal AWT classes (as in core/pom.xml)
+    java_options+=("--add-opens=java.desktop/sun.awt=ALL-UNNAMED"
+        "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED"
+        "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
+fi
 
 step "Starting the desktop application (the first start downloads the embedded browser)"
 cd "$CORE_DIR"

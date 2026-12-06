@@ -29,7 +29,7 @@ function isDialogOpen(): boolean {
 }
 
 /**
- * Decides what Ctrl+Z discards: the selected group/flow/variable when it has unsaved changes,
+ * Decides what Ctrl+Z discards: the selected group/flow/variable/output when it has unsaved changes,
  * or every change of the project when nothing is selected.
  */
 export function resolveDiscardTarget(selection: Selection, dirtyItems: DirtyItems, isDirty: boolean): DiscardTarget {
@@ -42,6 +42,8 @@ export function resolveDiscardTarget(selection: Selection, dirtyItems: DirtyItem
       return selection.flowId && dirtyItems.flowIds.has(selection.flowId) ? { type: 'flow', id: selection.flowId } : null;
     case 'group':
       return selection.groupId && dirtyItems.groupIds.has(selection.groupId) ? { type: 'group', id: selection.groupId } : null;
+    case 'output':
+      return selection.outputId && dirtyItems.outputIds.has(selection.outputId) ? { type: 'output', id: selection.outputId } : null;
     default:
       return isDirty ? 'all' : null;
   }

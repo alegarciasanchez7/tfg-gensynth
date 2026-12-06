@@ -1,7 +1,7 @@
 import type React from 'react';
 import { toast } from 'sonner';
 import type { AppAction, ProjectFileInfo } from '../reducer';
-import type { Selection, Group, Variable, LogEntry, ProjectSettings } from '../../types';
+import type { Selection, Group, Variable, LogEntry, ProjectSettings, SharedOutput } from '../../types';
 import type { ConnectorPluginDescriptor } from '../../core/types';
 import { CoreCommands } from '../../core/bridge';
 import {
@@ -35,6 +35,7 @@ export interface ProjectSaveContext {
   groups: Group[];
   variables: Variable[];
   settings: ProjectSettings;
+  outputs: SharedOutput[];
   file: ProjectFileInfo;
 }
 
@@ -126,7 +127,7 @@ export async function loadProjectState(
     if (!target) return false;
 
     // loadProjectSnapshotFromFile already normalizes groups, variables and settings
-    const { groups, variables, settings } = await loadProjectSnapshotFromFile(target.file);
+    const { groups, variables, settings, outputs } = await loadProjectSnapshotFromFile(target.file);
 
     dispatch({
       type: 'LOAD_INITIAL_STATE',
@@ -134,6 +135,7 @@ export async function loadProjectState(
         groups,
         variables,
         settings,
+        outputs,
         connectorCatalog: ctx.connectorCatalog,
         file: { fileName: target.file.name, filePath: null, fileHandle: target.handle },
       },
@@ -142,7 +144,7 @@ export async function loadProjectState(
     if (ctx.isConnected) {
       try {
         await syncBaselineWithCore(dispatch, async () => {
-          await CoreCommands.importState(groups, variables, settings);
+          await CoreCommands.importState(groups, variables, settings, outputs);
           return true;
         });
       } catch (err: unknown) {
@@ -175,7 +177,7 @@ export async function loadProjectState(
 function markSaved(ctx: ProjectSaveContext, file: ProjectFileInfo) {
   ctx.dispatch({
     type: 'MARK_SAVED',
-    payload: { savedState: { groups: ctx.groups, variables: ctx.variables, settings: ctx.settings }, file },
+    payload: { savedState: { groups: ctx.groups, variables: ctx.variables, settings: ctx.settings, outputs: ctx.outputs }, file },
   });
 }
 
@@ -198,12 +200,12 @@ export async function saveProjectStateAs(ctx: ProjectSaveContext): Promise<boole
     } else if (supportsFileSystemAccess()) {
       const handle = await pickSaveTarget(ctx.file.fileName || defaultFileName());
       if (!handle) return false;
-      await writeProjectSnapshot(handle, createProjectSnapshot(ctx.groups, ctx.variables, ctx.settings));
+      await writeProjectSnapshot(handle, createProjectSnapshot(ctx.groups, ctx.variables, ctx.settings, ctx.outputs));
       file = { fileName: handle.name, filePath: null, fileHandle: handle };
     } else {
       // Fallback for browsers without File System Access API: download a copy
       const fileName = ctx.file.fileName || defaultFileName();
-      downloadProjectSnapshot(createProjectSnapshot(ctx.groups, ctx.variables, ctx.settings), fileName);
+      downloadProjectSnapshot(createProjectSnapshot(ctx.groups, ctx.variables, ctx.settings, ctx.outputs), fileName);
       file = { fileName, filePath: null, fileHandle: null };
     }
 
@@ -232,7 +234,7 @@ async function writeOpenFile(ctx: ProjectSaveContext, isDesktop: boolean, isAuto
   } else if (file.fileHandle) {
     // Writing to a file opened for reading needs a user gesture the first time
     if (isAutoSave && !(await hasWritePermission(file.fileHandle))) return false;
-    await writeProjectSnapshot(file.fileHandle, createProjectSnapshot(ctx.groups, ctx.variables, ctx.settings));
+    await writeProjectSnapshot(file.fileHandle, createProjectSnapshot(ctx.groups, ctx.variables, ctx.settings, ctx.outputs));
   }
   return true;
 }

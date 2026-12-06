@@ -17,7 +17,8 @@ interface BottomPanelProps {
 export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomPanelProps>) {
   const { state, actions } = useApp();
   const [height, setHeight] = useState(220);
-  const [collapsed, setCollapsed] = useState(false);
+  // Starts minimised: a tab or the arrow button opens it (outputs have their own live monitor)
+  const [collapsed, setCollapsed] = useState(true);
   const dragging = useRef(false);
   const startY = useRef(0);
   const startH = useRef(0);
@@ -26,7 +27,7 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
   const tabs: { id: Tab; icon: React.ReactNode; label: string }[] = [
     { id: 'logs',    icon: <Terminal size={11} />,  label: 'Logs' },
     { id: 'stats',   icon: <BarChart2 size={11} />, label: 'Statistics' },
-    { id: 'preview', icon: <Eye size={11} />,       label: 'Preview' },
+    { id: 'preview', icon: <Eye size={11} />,       label: 'Live' },
   ];
 
   const onMouseDown = (e: React.MouseEvent) => {
@@ -96,6 +97,8 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
         )}
         <button
           onClick={() => setCollapsed(!collapsed)}
+          aria-label={collapsed ? 'Expand panel' : 'Minimise panel'}
+          aria-expanded={!collapsed}
           className="p-1 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-[var(--c-bg6)] transition-all"
         >
           {collapsed ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
