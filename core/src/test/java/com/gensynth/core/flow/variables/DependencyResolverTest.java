@@ -146,6 +146,34 @@ public class DependencyResolverTest {
     }
 
     @Test
+    public void testResolve_withLabels_namesTheVariablesOfTheErrors() {
+        NumericVariableConfig configA = VariableFactory.createNumeric("id-a").formula("[id-b] + 1");
+        configA.pattern(GenerationPattern.FORMULA);
+        NumericVariableConfig configB = VariableFactory.createNumeric("id-b").formula("[id-a] + 1");
+        configB.pattern(GenerationPattern.FORMULA);
+        Map<String, VariableConfiguration> configs = new java.util.LinkedHashMap<>();
+        configs.put("id-a", configA);
+        configs.put("id-b", configB);
+        Map<String, String> names = Map.of("id-a", "speed", "id-b", "distance", "id-gone", "deleted");
+
+        try {
+            new DependencyResolver().resolve(configs, names::get);
+            fail("Expected CyclicDependencyException");
+        } catch (CyclicDependencyException e) {
+            assertEquals(List.of("speed", "distance", "speed"), e.getCycle());
+            assertEquals("Circular dependency detected: speed -> distance -> speed", e.getMessage());
+        }
+
+        configs.remove("id-b");
+        configA.formula("[id-gone] + 1");
+        MissingDependencyException missing = assertThrows(MissingDependencyException.class,
+            () -> new DependencyResolver().resolve(configs, names::get));
+        assertEquals("id-a", missing.getVariable());
+        assertEquals("id-gone", missing.getDependency());
+        assertEquals("Variable 'speed' references a nonexistent variable 'deleted'", missing.getMessage());
+    }
+
+    @Test
     public void testResolve_missingConfig_isOrderedWithoutDependencies() throws Exception {
         Map<String, VariableConfiguration> configs = new HashMap<>();
         configs.put("A", null);

@@ -473,12 +473,14 @@ public class GroupCommandHandler implements CommandHandler {
         String namingPattern = payload.path("namingPattern").asText("${name} (Clone ${index})");
         if (groupId == null) return;
 
+        String originalName;
         synchronized (ctx.getStateLock()) {
             GroupRuntime original = ctx.getGroupsById().get(groupId);
             if (original == null) {
                 server.sendError(conn, commandId, NOT_FOUND, GROUP_NOT_FOUND + groupId, Map.of(GROUP_ID, groupId));
                 return;
             }
+            originalName = original.name;
 
             for (int i = 1; i <= count; i++) {
                 cloneGroup(original, NamingPattern.apply(namingPattern, original.name, i));
@@ -487,7 +489,7 @@ public class GroupCommandHandler implements CommandHandler {
         }
 
         server.sendAck(conn, commandId, "group_cloned");
-        server.logToBackend("info", SOURCE_GROUPS, "Cloned group '" + groupId + "' " + count + " times", commandId);
+        server.logToBackend("info", SOURCE_GROUPS, "Cloned group '" + originalName + "' " + count + " times", commandId);
         server.broadcastGroupsUpdate();
         server.sendVariablesUpdate();
     }

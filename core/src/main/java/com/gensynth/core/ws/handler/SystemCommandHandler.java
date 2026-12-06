@@ -188,8 +188,10 @@ public class SystemCommandHandler implements CommandHandler {
         if (cause instanceof InvalidVariableConfigException) {
             return new StartProblem(StartProblem.Kind.INVALID_VARIABLE, group, null, e.getMessage(), null);
         }
-        if (e instanceof IllegalStateException && cause instanceof IllegalArgumentException reference) {
-            return new StartProblem(StartProblem.Kind.BROKEN_REFERENCE, group, null, reference.getMessage(), null);
+        if (e instanceof IllegalStateException && cause instanceof IllegalArgumentException
+                && e.getMessage() != null && e.getMessage().startsWith(FlowCommandHandler.BROKEN_REFERENCE)) {
+            return new StartProblem(StartProblem.Kind.BROKEN_REFERENCE, group, null,
+                e.getMessage().substring(FlowCommandHandler.BROKEN_REFERENCE.length()), null);
         }
         String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         StartProblem.Kind kind = message.startsWith("Invalid item reference")

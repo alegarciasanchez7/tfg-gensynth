@@ -34,6 +34,7 @@ import com.gensynth.core.flow.variables.VariableFactory;
 import com.gensynth.core.flow.variables.VariableType;
 import com.gensynth.core.flow.variables.DependencyResolver;
 import com.gensynth.core.flow.variables.CyclicDependencyException;
+import com.gensynth.core.flow.variables.MissingDependencyException;
 import com.gensynth.core.flow.variables.InvalidVariableConfigException;
 
 import static com.gensynth.core.ws.BridgeProtocol.FLOW_ID;
@@ -72,6 +73,11 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     private static final String FLOW_NOT_FOUND = "Flow not found: ";
     private static final String GROUP_SCOPE = "GROUP";
     private static final String GLOBAL_SCOPE = "GLOBAL";
+    /** A generated id, as references to variables hold them. */
+    private static final java.util.regex.Pattern UUID_PATTERN =
+        java.util.regex.Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    /** Start of the message of a group that cannot start because of a broken reference. */
+    public static final String BROKEN_REFERENCE = "Broken reference detected: ";
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
     private final BridgeContext ctx;
     private final IFlowMessageHandler messageHandler;
@@ -382,6 +388,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         String namingPattern = payload.path("namingPattern").asText("${name} (Clone ${index})");
         if (groupId == null || flowId == null) return;
 
+        String originalName;
         synchronized (ctx.getStateLock()) {
             GroupRuntime group = ctx.getGroupsById().get(groupId);
             if (group == null) {
@@ -394,6 +401,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 server.sendError(conn, commandId, NOT_FOUND, FLOW_NOT_FOUND + flowId, Map.of(FLOW_ID, flowId));
                 return;
             }
+            originalName = original.name;
 
             for (int i = 1; i <= count; i++) {
                 String newFlowId = UUID.randomUUID().toString();
@@ -449,7 +457,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         }
 
         server.sendAck(conn, commandId, "flow_cloned");
-        server.logToBackend("info", SOURCE_FLOWS, "Cloned flow '" + flowId + "' " + count + " times", commandId);
+        server.logToBackend("info", SOURCE_FLOWS, "Cloned flow '" + originalName + "' " + count + " times", commandId);
         server.broadcastGroupsUpdate();
         server.sendVariablesUpdate();
     }
@@ -522,11 +530,14 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         // Validate all variables in the group and perform cycle detection fail-fast
         DependencyResolver resolver = new DependencyResolver();
         try {
-            resolver.resolve(reachableConfigurations(group));
+            // Messages and cycles name the variables, not their internal ids
+            resolver.resolve(reachableConfigurations(group), this::variableName);
         } catch (CyclicDependencyException e) {
-            throw new IllegalStateException("Circular dependency detected", e);
+            throw new IllegalStateException(e.getMessage(), e);
+        } catch (MissingDependencyException e) {
+            throw new IllegalStateException(BROKEN_REFERENCE + brokenReferenceMessage(group, e), e);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Broken reference detected: " + e.getMessage(), e);
+            throw new IllegalStateException(BROKEN_REFERENCE + e.getMessage(), e);
         }
         checkSharedDependencies(group);
         checkSharedOutputs(group);
@@ -564,7 +575,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                     continue;
                 }
                 if (ctx.getTemplateEngine().findAccessibleVariable(variables, dependency, null, null, ownerGroupId) == null) {
-                    throw new IllegalStateException(sharedDependencyMessage(variable, dependency, groupScope));
+                    throw new IllegalStateException(sharedDependencyMessage(variable, variableName(dependency), groupScope));
                 }
             }
         }
@@ -629,6 +640,71 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
 
     private static String formatLabel(String fileFormat) {
         return "txt".equals(fileFormat) ? "PLAIN" : fileFormat.toUpperCase(Locale.ROOT);
+    }
+
+    /** Name of the variable with the given id; any other key (already a name) as it is. */
+    private String variableName(String key) {
+        Variable variable = ctx.getVariablesById().get(key);
+        return variable == null ? key : variable.getName();
+    }
+
+    /**
+     * The broken reference of a group that cannot start, naming the variables and where they
+     * are: the variable that reads the missing one and, when it still exists, the variable it
+     * reads (deleted, or out of the group's reach, such as a list of another group).
+     */
+    private String brokenReferenceMessage(GroupRuntime group, MissingDependencyException e) {
+        Variable owner = reachableVariable(group, e.getVariable());
+        String who = owner == null ? "Variable '" + variableName(e.getVariable()) + "'" : describe(owner);
+        who = Character.toUpperCase(who.charAt(0)) + who.substring(1);
+        String dependency = e.getDependency();
+        Variable target = ctx.getVariablesById().get(dependency);
+        if (target != null) {
+            return who + " uses the " + describe(target) + ", which the flows of group '" + group.name
+                + "' cannot use. Choose one they can use in '" + variableName(e.getVariable()) + "'.";
+        }
+        if (UUID_PATTERN.matcher(dependency).matches()) {
+            return who + " uses a variable that no longer exists. Choose another one in '"
+                + variableName(e.getVariable()) + "'.";
+        }
+        return who + " uses variable '" + dependency + "', which the flows of group '" + group.name + "' do not have.";
+    }
+
+    /** The variable the group can use with the given id or, failing that, name; null if there is none. */
+    private Variable reachableVariable(GroupRuntime group, String key) {
+        Variable byId = ctx.getVariablesById().get(key);
+        if (byId != null) {
+            return byId;
+        }
+        for (Variable variable : ctx.getVariablesById().values()) {
+            if (key.equals(variable.getName()) && isReachableFrom(group, variable)) {
+                return variable;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A variable as the user sees it: {@code variable 'x' of flow 'F' (group 'G')},
+     * {@code GROUP variable 'x' of group 'G'} or {@code GLOBAL variable 'x'}.
+     */
+    private String describe(Variable variable) {
+        String name = "'" + variable.getName() + "'";
+        if (GLOBAL_SCOPE.equalsIgnoreCase(variable.getScope())) {
+            return "GLOBAL variable " + name;
+        }
+        if (GROUP_SCOPE.equalsIgnoreCase(variable.getScope())) {
+            GroupRuntime owner = ctx.getGroupsById().get(variable.getGroupId());
+            return "GROUP variable " + name + (owner == null ? "" : " of group '" + owner.name + "'");
+        }
+        for (GroupRuntime anyGroup : ctx.getGroupsById().values()) {
+            for (FlowRuntime flow : anyGroup.flows) {
+                if (flow.id.equals(variable.getFlowId())) {
+                    return "variable " + name + " of flow '" + flow.name + "' (group '" + anyGroup.name + "')";
+                }
+            }
+        }
+        return "variable " + name;
     }
 
     /**
@@ -1034,8 +1110,21 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             session.close();
         } catch (Exception ex) {
             ctx.getTotalErrors().incrementAndGet();
-            ctx.getServer().logToBackend("warn", "CONNECTORS", "Failed to close connector of flow " + flowId + ": " + ex.getMessage(), null);
+            ctx.getServer().logToBackend("warn", "CONNECTORS",
+                "Failed to close connector of flow '" + flowName(flowId) + "': " + ex.getMessage(), null);
         }
+    }
+
+    /** Name of the flow with the given id, or the id when no group has it (already deleted). */
+    private String flowName(String flowId) {
+        for (GroupRuntime group : ctx.getGroupsById().values()) {
+            for (FlowRuntime flow : group.flows) {
+                if (flow.id.equals(flowId)) {
+                    return flow.name;
+                }
+            }
+        }
+        return flowId;
     }
 
     /**
