@@ -1731,7 +1731,7 @@ The `gensynth` command runs `.gsynth` projects from a terminal, without opening 
 
 ```text
 $ gensynth
-GenSynth 0.6.0 command line. Type 'help' for the list of commands.
+GenSynth 0.6.2 command line. Type 'help' for the list of commands.
 gensynth> see plant.gsynth
 plant.gsynth
 +-- Tick: every 250 ms
