@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.persistence.NoOpStateRepository;
+import com.gensynth.core.ws.runtime.FlowRuntime;
 import com.gensynth.core.ws.runtime.GroupRuntime;
 import org.junit.After;
 import org.junit.Before;
@@ -19,8 +20,9 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * A string variable that takes its values from a GROUP list (by the list's id): a group that
- * cannot start names the variables, flows and groups instead of their ids.
+ * A string variable that takes its values from a GROUP list (by the list's id): clones point to
+ * their own list, GROUP and GLOBAL variables created from a flow are not copied twice, and a
+ * group that cannot start names the variables, flows and groups instead of their ids.
  */
 public class VariableReferenceNamesTest {
 
@@ -66,6 +68,44 @@ public class VariableReferenceNamesTest {
 
     private static Variable named(List<Variable> variables, String name) {
         return variables.stream().filter(variable -> variable.getName().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    public void aClonedGroupUsesItsOwnListAndCopiesEachVariableOnce() {
+        send("CLONE_GROUP", "{\"groupId\":\"g1\",\"count\":1}");
+
+        GroupRuntime clone = groupNamed("G1 (Clone 1)");
+        List<Variable> copies = variablesOfGroup(clone.id);
+        assertEquals("one list and one string, the global variable is not copied", 2, copies.size());
+        Variable list = named(copies, "lista");
+        assertEquals("GROUP", list.getScope());
+        assertEquals(list.getId(), named(copies, "mensaje").getConfig().get("sourceListVariableId"));
+        assertEquals(LIST_ID, server.variablesById.get(MESSAGE_ID).getConfig().get("sourceListVariableId"));
+        assertEquals(1, server.variablesById.values().stream().filter(variable -> variable.getName().equals("time")).count());
+
+        server.flowCommandHandler.validateGroupForStart(clone);
+    }
+
+    @Test
+    public void aClonedFlowUsesItsOwnLocalListAndKeepsTheGroupOnes() {
+        String localListId = "11111111-0000-4000-8000-000000000003";
+        server.variablesById.put(localListId, new Variable(localListId, "local", "LOCAL", "list", "",
+            Map.of("selectionStrategy", "RANDOM", "items", List.of(Map.of("id", "i1", "value", "b"))), "f1", "g1"));
+        Map<String, Object> config = new HashMap<>(server.variablesById.get(MESSAGE_ID).getConfig());
+        config.put("sourceListVariableId", localListId);
+        server.variablesById.put(MESSAGE_ID, new Variable(MESSAGE_ID, "mensaje", "LOCAL", "string", "", config, "f1", "g1"));
+
+        send("CLONE_FLOW", "{\"groupId\":\"g1\",\"flowId\":\"f1\",\"count\":1}");
+
+        GroupRuntime group = server.groupsById.get("g1");
+        FlowRuntime clone = group.flows.get(1);
+        List<Variable> copies = server.variablesById.values().stream()
+            .filter(variable -> clone.id.equals(variable.getFlowId())).toList();
+        assertEquals("only the LOCAL variables are copied", 2, copies.size());
+        assertEquals(named(copies, "local").getId(), named(copies, "mensaje").getConfig().get("sourceListVariableId"));
+        assertEquals(1, server.variablesById.values().stream().filter(variable -> variable.getName().equals("lista")).count());
+
+        server.flowCommandHandler.validateGroupForStart(group);
     }
 
     @Test

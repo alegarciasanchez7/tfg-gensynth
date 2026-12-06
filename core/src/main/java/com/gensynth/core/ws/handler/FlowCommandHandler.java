@@ -431,27 +431,14 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 clone.copySendSettingsFrom(original);
                 group.flows.add(clone);
 
-                // Clone variables for this flow
-                List<Variable> flowVars = new ArrayList<>();
+                // Only its LOCAL variables: a GROUP or GLOBAL one created from the flow also has its id
+                Map<Variable, String> flowVars = new LinkedHashMap<>();
                 for (Variable variable : ctx.getVariablesById().values()) {
-                    if (original.id.equals(variable.getFlowId())) {
-                        flowVars.add(variable);
+                    if ("LOCAL".equals(variable.getScope()) && original.id.equals(variable.getFlowId())) {
+                        flowVars.put(variable, newFlowId);
                     }
                 }
-                for (Variable variable : flowVars) {
-                    String newVarId = UUID.randomUUID().toString();
-                    Variable varClone = new Variable(
-                        newVarId,
-                        variable.getName(),
-                        variable.getScope(),
-                        variable.getType(),
-                        variable.getDefaultValue(),
-                        variable.getConfig(),
-                        newFlowId,
-                        groupId
-                    );
-                    ctx.getVariablesById().put(newVarId, varClone);
-                }
+                VariableCopies.copy(ctx.getVariablesById(), flowVars, groupId);
             }
             server.persistState();
         }

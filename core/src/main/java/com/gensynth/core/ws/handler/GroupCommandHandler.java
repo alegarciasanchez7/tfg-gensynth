@@ -14,6 +14,7 @@ import org.java_websocket.WebSocket;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -495,7 +496,8 @@ public class GroupCommandHandler implements CommandHandler {
     }
 
     /**
-     * Adds a copy of the group with its flows and its flow and group variables.
+     * Adds a copy of the group with its flows and its flow and group variables. GLOBAL variables
+     * are not copied: every group already uses them.
      *
      * @param original the group to copy
      * @param name     name for the copy; a taken name gets the first free " (k)" suffix
@@ -520,6 +522,9 @@ public class GroupCommandHandler implements CommandHandler {
         );
         clone.sequentialOrder = original.sequentialOrder;
         clone.startDelayTicks = original.startDelayTicks;
+
+        // Variables to copy, with the flow of each copy (none for the GROUP variables)
+        Map<Variable, String> variableCopies = new LinkedHashMap<>();
 
         // Clone flows
         for (FlowRuntime originalFlow : original.flows) {
@@ -548,44 +553,22 @@ public class GroupCommandHandler implements CommandHandler {
             flowClone.copySendSettingsFrom(originalFlow);
             clone.flows.add(flowClone);
 
-            // Clone variables for this flow
-            cloneVariables(variable -> originalFlow.id.equals(variable.getFlowId()), newFlowId, newGroupId);
-        }
-
-        // Clone group-scoped variables
-        cloneVariables(variable -> original.id.equals(variable.getGroupId()) && "GROUP".equals(variable.getScope()),
-            null, newGroupId);
-
-        ctx.getGroupsById().put(newGroupId, clone);
-    }
-
-    /**
-     * Copies the variables that match the filter into the given flow and group.
-     *
-     * @param filter     the variables to copy
-     * @param newFlowId  flow of the copies (null for group variables)
-     * @param newGroupId group of the copies
-     */
-    private void cloneVariables(java.util.function.Predicate<Variable> filter, String newFlowId, String newGroupId) {
-        List<Variable> matching = new ArrayList<>();
-        for (Variable variable : ctx.getVariablesById().values()) {
-            if (filter.test(variable)) {
-                matching.add(variable);
+            // Only its LOCAL variables: a GROUP or GLOBAL one created from the flow also has its id
+            for (Variable variable : ctx.getVariablesById().values()) {
+                if ("LOCAL".equals(variable.getScope()) && originalFlow.id.equals(variable.getFlowId())) {
+                    variableCopies.put(variable, newFlowId);
+                }
             }
         }
-        for (Variable variable : matching) {
-            String newVarId = UUID.randomUUID().toString();
-            Variable varClone = new Variable(
-                newVarId,
-                variable.getName(),
-                variable.getScope(),
-                variable.getType(),
-                variable.getDefaultValue(),
-                variable.getConfig(),
-                newFlowId,
-                newGroupId
-            );
-            ctx.getVariablesById().put(newVarId, varClone);
+
+        for (Variable variable : ctx.getVariablesById().values()) {
+            if ("GROUP".equals(variable.getScope()) && original.id.equals(variable.getGroupId())) {
+                variableCopies.put(variable, null);
+            }
         }
+        // Copied together, so a flow variable that uses a GROUP list of the group uses the copy's list
+        VariableCopies.copy(ctx.getVariablesById(), variableCopies, newGroupId);
+
+        ctx.getGroupsById().put(newGroupId, clone);
     }
 }
