@@ -22,6 +22,8 @@ public interface ConnectorSession extends AutoCloseable {
      * @param headers metadata such as {@code content-type}; use it if the technology supports headers
      * @throws Exception if the message could not be sent
      */
+    // Any exception on purpose: plugins pass on whatever their client library throws
+    @SuppressWarnings("java:S112")
     void send(byte[] payload, Map<String, String> headers) throws Exception;
 
     /**

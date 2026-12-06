@@ -136,7 +136,7 @@ public class FileTargetConflictTest {
 
         assertConnected(first);
         assertConnected(second);
-        assertNotNull("the dispatcher must be rebuilt with the new flow", group.dispatcher);
+        assertNotNull("the dispatcher must be rebuilt with the new flow", group.dispatcher());
     }
 
     @Test

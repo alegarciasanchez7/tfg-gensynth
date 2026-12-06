@@ -304,7 +304,8 @@ public class SimulationManagerTest {
             SimulationSnapshot started = withPreferences.start(project("a.gsynth"));
             assertEquals(chosen, Paths.get(started.outputDir()).getParent());
 
-            assertThrows(IllegalArgumentException.class, () -> withPreferences.changeOutputFolder(Paths.get("relative")));
+            Path relative = Paths.get("relative");
+            assertThrows(IllegalArgumentException.class, () -> withPreferences.changeOutputFolder(relative));
             assertEquals(chosen, withPreferences.outputFolder().path());
 
             assertFalse(withPreferences.changeOutputFolder(null).custom());

@@ -102,8 +102,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             return;
         }
         // A flow sends to an output; without one, it gets an output of its own from its connector settings
-        String outputId = payload.hasNonNull(OUTPUT_ID) && !payload.path(OUTPUT_ID).asText("").isBlank()
-            ? payload.path(OUTPUT_ID).asText() : null;
+        String outputId = requestedOutputId(payload);
         String technology = outputId != null ? payload.path(TECHNOLOGY).asText("")
             : server.requireTextField(conn, commandId, payload, TECHNOLOGY, INVALID_PAYLOAD, CREATE_FLOW);
         if (technology == null) {
@@ -129,15 +128,9 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 return;
             }
 
-            // Flows of a group write to outputs named after the flow, so names must be unique
-            name = name.trim();
-            List<String> takenNames = group.flowNames(null);
-            if (UniqueNames.isTaken(takenNames, name)) {
-                if (!autoRename) {
-                    sendDuplicateFlowName(conn, commandId, clientRequestId, name, groupId);
-                    return;
-                }
-                name = UniqueNames.makeUnique(name, takenNames);
+            name = uniqueFlowName(conn, commandId, clientRequestId, group, name, autoRename);
+            if (name == null) {
+                return;
             }
 
             String flowId = payload.path(FLOW_ID).asText("");
@@ -168,7 +161,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 connectorConfig = new LinkedHashMap<>();
             }
 
-            group.flows.add(new FlowRuntime(
+            FlowRuntime flow = new FlowRuntime(
                 flowId,
                 name,
                 technology,
@@ -186,23 +179,17 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 format,
                 true,
                 connectorConfig
-            ));
-
-            FlowRuntime flow = findFlowById(group, flowId);
-            if (flow != null) {
-                flow.everyTicks.set(everyTicks);
-                applyEventLoss(flow, payload);
-                flow.outputId = outputId;
-                if (outputId == null) {
-                    server.outputCommandHandler.createOwnOutput(group, flow);
-                    outputCreated = true;
-                }
+            );
+            group.flows.add(flow);
+            flow.everyTicks.set(everyTicks);
+            applyEventLoss(flow, payload);
+            flow.outputId = outputId;
+            if (outputId == null) {
+                server.outputCommandHandler.createOwnOutput(group, flow);
+                outputCreated = true;
             }
             server.persistState();
-
-            if (flow != null) {
-                server.sendCreatedResponse(conn, commandId, clientRequestId, flow.toPayload(), "flow_created");
-            }
+            server.sendCreatedResponse(conn, commandId, clientRequestId, flow.toPayload(), "flow_created");
         }
 
         server.logToBackend("info", SOURCE_FLOWS, "Created flow '" + name + "'", commandId);
@@ -210,6 +197,34 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             server.broadcastOutputsUpdate();
         }
         server.broadcastGroupsUpdate();
+    }
+
+    /**
+     * @param payload a CREATE_FLOW payload
+     * @return the output the new flow sends to, or {@code null} when it gets an output of its own
+     */
+    private static String requestedOutputId(JsonNode payload) {
+        String outputId = payload.path(OUTPUT_ID).asText("");
+        return payload.hasNonNull(OUTPUT_ID) && !outputId.isBlank() ? outputId : null;
+    }
+
+    /**
+     * Checks that the name of a new flow is free in its group, renaming it when asked to.
+     *
+     * @return the name to use, or {@code null} after sending the error
+     */
+    private String uniqueFlowName(WebSocket conn, String commandId, String clientRequestId, GroupRuntime group,
+                                  String requested, boolean autoRename) {
+        String name = requested.trim();
+        List<String> takenNames = group.flowNames(null);
+        if (!UniqueNames.isTaken(takenNames, name)) {
+            return name;
+        }
+        if (!autoRename) {
+            sendDuplicateFlowName(conn, commandId, clientRequestId, name, group.id);
+            return null;
+        }
+        return UniqueNames.makeUnique(name, takenNames);
     }
 
     public void handleDeleteFlow(WebSocket conn, JsonNode payload, String commandId) {
@@ -267,8 +282,8 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 return;
             }
 
-            // Generation fields (everyTicks, event loss, template, format) apply on the next tick;
-            // a new output when the group is restarted. The connector belongs to the output.
+            // Generation fields such as the rate, the event loss, the template and the format apply
+            // on the next tick, and a new output when the group restarts. The connector belongs to the output.
             if (payload.hasNonNull(TECHNOLOGY) || payload.hasNonNull(CONNECTOR_CONFIG)) {
                 server.sendError(conn, commandId, INVALID_PAYLOAD,
                     "The connector of a flow is set in its output: change the output (UPDATE_OUTPUT) or choose another one",
@@ -497,7 +512,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             }
         }
 
-        group.dispatcher = createDispatcher(group);
+        group.setDispatcher(createDispatcher(group));
         group.startTick = 0;
         // The start delay is waited when the group starts, not when it resumes
         group.pendingStartDelay = resuming ? 0 : group.startDelayTicks;
@@ -831,7 +846,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
      * @param flows the flows just unlocked
      */
     public void openSessionsOfUnlockedFlows(GroupRuntime group, Collection<FlowRuntime> flows) {
-        if (!RUNNING.equals(group.status) || group.dispatcher == null) {
+        if (!RUNNING.equals(group.status) || group.dispatcher() == null) {
             return;
         }
         boolean opened = false;
@@ -843,7 +858,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         if (opened) {
             // The parallel dispatcher only has workers for the flows that had a connector
             shutdownDispatcher(group);
-            group.dispatcher = createDispatcher(group);
+            group.setDispatcher(createDispatcher(group));
         }
     }
 
@@ -938,9 +953,10 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     private void shutdownDispatcher(GroupRuntime group) {
-        if (group.dispatcher != null) {
-            group.dispatcher.shutdown();
-            group.dispatcher = null;
+        IGroupDispatcher running = group.dispatcher();
+        if (running != null) {
+            running.shutdown();
+            group.setDispatcher(null);
         }
     }
 
@@ -999,28 +1015,9 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         synchronized (ctx.getStateLock()) {
             // Snapshot under the lock; generating and publishing happen outside it
             for (GroupRuntime group : ctx.getGroupsById().values()) {
-                if (!RUNNING.equals(group.status) || group.dispatcher == null) {
-                    continue;
-                }
-                if (group.startTick == 0) {
-                    group.startTick = tickNumber + group.pendingStartDelay;
-                }
-                if (tickNumber < group.startTick) {
-                    // Still waiting its start delay
-                    continue;
-                }
-                List<FlowRuntime> due = new ArrayList<>();
-                for (FlowRuntime flow : group.flows) {
-                    if (flow.enabled
-                        && ctx.getConnectorByFlowId().containsKey(flow.id)
-                        && flow.isDueOn(tickNumber, group.startTick)) {
-                        due.add(flow);
-                    }
-                }
-                if (!due.isEmpty()) {
-                    // Ticks since the group started: same reference as everyTicks, used by the outage rule
-                    work.add(new SequentialGroupsRunner.GroupTick(group, group.dispatcher, due, tickNumber,
-                        tickNumber - group.startTick));
+                SequentialGroupsRunner.GroupTick groupWork = groupTick(group, tickNumber);
+                if (groupWork != null) {
+                    work.add(groupWork);
                 }
             }
         }
@@ -1036,6 +1033,37 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             dispatched |= groupWork.dispatcher().dispatch(groupWork.dueFlows(), groupWork.tickNumber(), groupWork.groupTick());
         }
         return dispatched;
+    }
+
+    /**
+     * Work of one group on a tick. Call it under the state lock.
+     *
+     * @return the flows of the group due on this tick, or {@code null} when the group is not
+     *         running, is still waiting its start delay or has no flow due
+     */
+    private SequentialGroupsRunner.GroupTick groupTick(GroupRuntime group, long tickNumber) {
+        IGroupDispatcher dispatcher = group.dispatcher();
+        if (!RUNNING.equals(group.status) || dispatcher == null) {
+            return null;
+        }
+        if (group.startTick == 0) {
+            group.startTick = tickNumber + group.pendingStartDelay;
+        }
+        if (tickNumber < group.startTick) {
+            // Still waiting its start delay
+            return null;
+        }
+        List<FlowRuntime> due = new ArrayList<>();
+        for (FlowRuntime flow : group.flows) {
+            if (flow.enabled
+                && ctx.getConnectorByFlowId().containsKey(flow.id)
+                && flow.isDueOn(tickNumber, group.startTick)) {
+                due.add(flow);
+            }
+        }
+        // Ticks since the group started: same reference as everyTicks, used by the outage rule
+        return due.isEmpty() ? null
+            : new SequentialGroupsRunner.GroupTick(group, dispatcher, due, tickNumber, tickNumber - group.startTick);
     }
 
     private synchronized SequentialGroupsRunner groupsRunner() {

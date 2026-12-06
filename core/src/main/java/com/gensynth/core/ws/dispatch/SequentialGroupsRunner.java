@@ -131,7 +131,7 @@ public class SequentialGroupsRunner {
     }
 
     private static boolean isCurrent(GroupTick groupTick) {
-        return groupTick.group().dispatcher == groupTick.dispatcher();
+        return groupTick.group().dispatcher() == groupTick.dispatcher();
     }
 
     /**

@@ -34,11 +34,11 @@ public class SequentialGroupsRunnerTest {
         // The first group sends its flows in parallel, the second one in sequence
         first = new GroupRuntime("g1", "First", "running", "", 1, "parallel", true);
         first.flows.addAll(List.of(a, b));
-        first.dispatcher = new ParallelGroupDispatcher(first, first.flows, handler);
+        first.setDispatcher(new ParallelGroupDispatcher(first, first.flows, handler));
         second = new GroupRuntime("g2", "Second", "running", "", 1, "sequential", true);
         second.flows.addAll(List.of(c, d));
-        second.dispatcher = new SequentialGroupDispatcher(second, second.flows, handler, 100,
-            SequentialOrder.FLOW, new Random());
+        second.setDispatcher(new SequentialGroupDispatcher(second, second.flows, handler, 100,
+            SequentialOrder.FLOW, new Random()));
     }
 
     @After
@@ -48,16 +48,16 @@ public class SequentialGroupsRunnerTest {
             runner.shutdown();
         }
         for (GroupRuntime group : List.of(first, second)) {
-            if (group.dispatcher != null) {
-                group.dispatcher.shutdown();
+            if (group.dispatcher() != null) {
+                group.dispatcher().shutdown();
             }
         }
     }
 
     private List<SequentialGroupsRunner.GroupTick> tick(long tickNumber) {
         return List.of(
-            new SequentialGroupsRunner.GroupTick(first, first.dispatcher, List.of(a, b), tickNumber, tickNumber),
-            new SequentialGroupsRunner.GroupTick(second, second.dispatcher, List.of(c, d), tickNumber, tickNumber));
+            new SequentialGroupsRunner.GroupTick(first, first.dispatcher(), List.of(a, b), tickNumber, tickNumber),
+            new SequentialGroupsRunner.GroupTick(second, second.dispatcher(), List.of(c, d), tickNumber, tickNumber));
     }
 
     @Test
@@ -115,8 +115,8 @@ public class SequentialGroupsRunnerTest {
         await("A is being published", () -> handler.publishStarted.contains("A1"));
 
         // STOP of the first group: its dispatcher is shut down and cleared
-        first.dispatcher.shutdown();
-        first.dispatcher = null;
+        first.dispatcher().shutdown();
+        first.setDispatcher(null);
 
         await("the second group sends", () -> handler.published.containsAll(List.of("C1", "D1")));
     }
@@ -125,8 +125,8 @@ public class SequentialGroupsRunnerTest {
     public void groupsStoppedBeforeTheirTurnAreSkipped() {
         runner = new SequentialGroupsRunner(handler, 16);
         List<SequentialGroupsRunner.GroupTick> work = tick(1);
-        first.dispatcher.shutdown();
-        first.dispatcher = null;
+        first.dispatcher().shutdown();
+        first.setDispatcher(null);
 
         assertTrue(runner.submit(work));
 

@@ -105,6 +105,8 @@ public final class CliMain {
     /**
      * @return the standard output: the shell's own output for the user, which is not a log
      */
+    // The shell writes to the terminal on purpose: its output is for the user, not a log
+    @SuppressWarnings("java:S106")
     private static PrintStream standardOutput() {
         return System.out;
     }
@@ -154,6 +156,8 @@ public final class CliMain {
      *
      * @return the original standard error, for the messages meant for the user
      */
+    // The original standard error is kept for the messages meant for the user
+    @SuppressWarnings("java:S106")
     private static PrintStream redirectLogToFile() {
         // Kept for the messages meant for the user: the log takes over the standard error below
         PrintStream console = System.err;

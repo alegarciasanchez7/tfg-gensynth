@@ -97,6 +97,8 @@ public final class LogFiles {
      * @return the log file, or null when it was not set up (it cannot be created, or a log file
      *         is already configured)
      */
+    // The log is being set up here, so the standard error is the only place to report it
+    @SuppressWarnings("java:S106")
     public static Path copyStandardErrorTo(Path logFile) {
         if (System.getProperty(LOG_FILE_PROPERTY) != null) {
             return null;

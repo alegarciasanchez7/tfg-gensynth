@@ -113,8 +113,8 @@ public class OutputCommandHandler implements CommandHandler {
             if (output == null) {
                 return;
             }
-            String newName = payload.hasNonNull(NAME) ? payload.path(NAME).asText("").trim() : null;
-            String newTechnology = payload.hasNonNull(TECHNOLOGY) ? payload.path(TECHNOLOGY).asText("").trim() : null;
+            String newName = optionalText(payload, NAME);
+            String newTechnology = optionalText(payload, TECHNOLOGY);
             if ((newName != null && !isValidName(conn, commandId, null, outputId, newName))
                 || (newTechnology != null && !isInstalled(conn, commandId, null, newTechnology))) {
                 return;
@@ -123,15 +123,7 @@ public class OutputCommandHandler implements CommandHandler {
                 output.setName(newName);
             }
             if (newTechnology != null) {
-                output.setTechnology(newTechnology);
-                // The flows show the connector they send through
-                for (GroupRuntime group : ctx.getGroupsById().values()) {
-                    for (FlowRuntime flow : group.flows) {
-                        if (outputId.equals(flow.outputId)) {
-                            flow.technology = newTechnology;
-                        }
-                    }
-                }
+                changeTechnology(output, newTechnology);
             }
             if (payload.hasNonNull(CONNECTOR_CONFIG) && payload.get(CONNECTOR_CONFIG).isObject()) {
                 output.setConnectorConfig(config(payload.get(CONNECTOR_CONFIG)));
@@ -142,6 +134,25 @@ public class OutputCommandHandler implements CommandHandler {
         server.sendAck(conn, commandId, "output_updated");
         server.logToBackend("info", SOURCE_OUTPUTS, "Updated output '" + name + "'", commandId);
         server.broadcastOutputsUpdate();
+    }
+
+    /**
+     * @return the trimmed text of an optional field, or {@code null} when the payload does not set it
+     */
+    private static String optionalText(JsonNode payload, String field) {
+        return payload.hasNonNull(field) ? payload.path(field).asText("").trim() : null;
+    }
+
+    /** Changes the connector of an output; its flows show the connector they send through. */
+    private void changeTechnology(SharedOutput output, String technology) {
+        output.setTechnology(technology);
+        for (GroupRuntime group : ctx.getGroupsById().values()) {
+            for (FlowRuntime flow : group.flows) {
+                if (output.getId().equals(flow.outputId)) {
+                    flow.technology = technology;
+                }
+            }
+        }
     }
 
     /**
