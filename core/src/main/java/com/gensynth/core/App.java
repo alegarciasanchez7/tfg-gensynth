@@ -252,6 +252,8 @@ public class App {
         return new StartupArgs(desktop, openFile, List.copyOf(restartArgs));
     }
 
+    // Catches Throwable on purpose: a broken plugin fails with an Error that the rollback recovers from
+    @SuppressWarnings("java:S1181")
     public static void main(String[] args) {
         StartupArgs startup = parseArgs(args);
         originalArgs = startup.restartArgs().toArray(new String[0]);

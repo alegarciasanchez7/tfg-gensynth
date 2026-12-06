@@ -63,13 +63,13 @@ public class TickDispatchTest {
 
         connector = mock(ConnectorSession.class);
         server.connectorByFlowId.put(flow.id, connector);
-        group.dispatcher = server.flowCommandHandler.createDispatcher(group);
+        group.setDispatcher(server.flowCommandHandler.createDispatcher(group));
     }
 
     @After
     public void tearDown() throws Exception {
-        if (group.dispatcher != null) {
-            group.dispatcher.shutdown();
+        if (group.dispatcher() != null) {
+            group.dispatcher().shutdown();
         }
         server.shutdown();
     }
@@ -85,7 +85,7 @@ public class TickDispatchTest {
 
     /** Hands one message of a flow to its worker, retrying while the worker finishes the previous one. */
     private void dispatchWhenIdle(FlowRuntime target, long groupTick) {
-        eventually().alias(target.id + " not dispatched").until(() -> group.dispatcher.dispatch(List.of(target), groupTick, groupTick));
+        eventually().alias(target.id + " not dispatched").until(() -> group.dispatcher().dispatch(List.of(target), groupTick, groupTick));
     }
 
     private void awaitSent(FlowRuntime target, long expected) {
@@ -142,8 +142,8 @@ public class TickDispatchTest {
 
     @Test
     public void theStartDelayIsWaitedWhenTheGroupStartsNotWhenItResumes() {
-        group.dispatcher.shutdown();
-        group.dispatcher = null;
+        group.dispatcher().shutdown();
+        group.setDispatcher(null);
         server.connectorByFlowId.clear();
         group.status = "stopped";
         group.startDelayTicks = 3;
@@ -173,7 +173,7 @@ public class TickDispatchTest {
         second.flows.add(other);
         ConnectorSession otherConnector = mock(ConnectorSession.class);
         server.connectorByFlowId.put(other.id, otherConnector);
-        second.dispatcher = server.flowCommandHandler.createDispatcher(second);
+        second.setDispatcher(server.flowCommandHandler.createDispatcher(second));
         server.groupsById.put(second.id, second);
         // The first group's message takes a while: the second group waits for it
         CountDownLatch slow = new CountDownLatch(1);
@@ -188,7 +188,7 @@ public class TickDispatchTest {
             verify(otherConnector, timeout(5_000)).send(any(byte[].class), anyMap());
         } finally {
             slow.countDown();
-            second.dispatcher.shutdown();
+            second.dispatcher().shutdown();
         }
     }
 
@@ -208,8 +208,8 @@ public class TickDispatchTest {
 
     @Test
     public void groupWithoutDispatcherIsSkipped() throws Exception {
-        group.dispatcher.shutdown();
-        group.dispatcher = null;
+        group.dispatcher().shutdown();
+        group.setDispatcher(null);
         assertFalse(server.flowCommandHandler.onTick(1));
     }
 
@@ -219,8 +219,8 @@ public class TickDispatchTest {
         group.flows.add(other);
         ConnectorSession otherConnector = mock(ConnectorSession.class);
         server.connectorByFlowId.put(other.id, otherConnector);
-        group.dispatcher.shutdown();
-        group.dispatcher = server.flowCommandHandler.createDispatcher(group);
+        group.dispatcher().shutdown();
+        group.setDispatcher(server.flowCommandHandler.createDispatcher(group));
 
         // Through the dispatcher, so a retry for a busy flow does not send twice for the other one
         for (long tick = 0; tick < 5; tick++) {
@@ -265,7 +265,7 @@ public class TickDispatchTest {
      * @return for each tick, the value each flow sent
      */
     private List<List<String>> valuesPerTickOfThreeFlows(String mode) throws Exception {
-        group.dispatcher.shutdown();
+        group.dispatcher().shutdown();
         server.templateEngine.clearVariableCache();
         group.outputMode = mode;
         group.flows.clear();
@@ -278,7 +278,7 @@ public class TickDispatchTest {
             connectors.add(session);
             server.connectorByFlowId.put(id, session);
         }
-        group.dispatcher = server.flowCommandHandler.createDispatcher(group);
+        group.setDispatcher(server.flowCommandHandler.createDispatcher(group));
 
         for (long tick = 1; tick <= 3; tick++) {
             for (FlowRuntime sharing : group.flows) {
@@ -350,7 +350,7 @@ public class TickDispatchTest {
         entry = flowEntry(server.systemCommandHandler.buildFlowsMetricsPayload());
         assertEquals(0.0, (Double) entry.get("throughput"), 0.0);
         assertEquals("counters are kept after stop", 1L, entry.get("sent"));
-        assertNull(group.dispatcher);
+        assertNull(group.dispatcher());
     }
 
     @Test
@@ -381,7 +381,7 @@ public class TickDispatchTest {
             server.flowCommandHandler.pauseGroupInternal(group);
         }
         assertEquals("paused", group.status);
-        assertNull(group.dispatcher);
+        assertNull(group.dispatcher());
         assertFalse(server.flowCommandHandler.onTick(1));
     }
 
@@ -427,7 +427,7 @@ public class TickDispatchTest {
         assertEquals(100.0, flow.lossPercent, 0.0);
         assertEquals(6, flow.outageEveryTicks.get());
         assertEquals(2, flow.outageDurationTicks.get());
-        assertNotNull("the group keeps running with its dispatcher", group.dispatcher);
+        assertNotNull("the group keeps running with its dispatcher", group.dispatcher());
 
         server.flowCommandHandler.onTick(1);
         awaitDropped(flow, 1);
@@ -501,7 +501,7 @@ public class TickDispatchTest {
             server.connectorByFlowId.put(id, mock(ConnectorSession.class));
         }
         List<List<String>> dueOrders = new java.util.concurrent.CopyOnWriteArrayList<>();
-        sequential.dispatcher = new IGroupDispatcher() {
+        sequential.setDispatcher(new IGroupDispatcher() {
             @Override
             public boolean dispatch(List<FlowRuntime> dueFlows, long tickNumber, long groupTick, Runnable onFlowDone) {
                 dueOrders.add(dueFlows.stream().map(f -> f.id).toList());
@@ -512,7 +512,7 @@ public class TickDispatchTest {
             public void shutdown() {
                 // Records only: there are no threads to stop
             }
-        };
+        });
         server.groupsById.put(sequential.id, sequential);
 
         server.flowCommandHandler.onTick(1);

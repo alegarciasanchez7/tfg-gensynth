@@ -202,7 +202,7 @@ public class SharedOutputsTest {
         importPlant("json");
 
         send("START_GROUP", "a", "{\"groupId\":\"g1\"}");
-        Thread.sleep(300);
+        eventually().until(() -> server.groupsById.get("g1").flows.get(0).sent.get() >= 1);
         send("START_GROUP", "b", "{\"groupId\":\"g2\"}");
         eventually().until(() -> server.groupsById.get("g2").flows.get(0).sent.get() >= 5);
         assertEquals("one session for both flows", 2, server.sharedSessions.users("o1"));
@@ -275,7 +275,8 @@ public class SharedOutputsTest {
 
         send("SUBSCRIBE_OUTPUT_MONITOR", "watch", "{\"outputId\":\"o1\"}");
         send("SUBSCRIBE_OUTPUT_MONITOR", "watchOwn", "{\"flowId\":\"own\"}");
-        Thread.sleep(300);
+        long sentBefore = server.groupsById.get("g2").flows.get(1).sent.get();
+        eventually().until(() -> server.groupsById.get("g2").flows.get(1).sent.get() > sentBefore);
         server.monitorCommandHandler.flush();
         send("STOP_SYSTEM", "stop", "{}");
 

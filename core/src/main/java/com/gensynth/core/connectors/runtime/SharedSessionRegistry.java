@@ -23,6 +23,8 @@ public final class SharedSessionRegistry {
          * @return a new connector session for the output
          * @throws Exception if the connector cannot open it
          */
+        // Any exception on purpose: it passes on what the plugin throws when it connects
+        @SuppressWarnings("java:S112")
         ConnectorSession open() throws Exception;
     }
 
@@ -46,11 +48,10 @@ public final class SharedSessionRegistry {
      * @throws Exception if the session cannot be opened
      */
     public synchronized ConnectorSession acquire(String outputId, Opener opener) throws Exception {
-        Entry entry = open.get(outputId);
-        if (entry == null) {
-            entry = new Entry(opener.open());
-            open.put(outputId, entry);
+        if (!open.containsKey(outputId)) {
+            open.put(outputId, new Entry(opener.open()));
         }
+        Entry entry = open.get(outputId);
         entry.users++;
         return new Handle(outputId, entry);
     }
@@ -71,18 +72,6 @@ public final class SharedSessionRegistry {
     public synchronized int users(String outputId) {
         Entry entry = open.get(outputId);
         return entry == null ? 0 : entry.users;
-    }
-
-    /** Releases one flow; the last one closes the session. */
-    private void release(String outputId, Entry entry) throws Exception {
-        synchronized (this) {
-            entry.users--;
-            if (entry.users > 0 || open.get(outputId) != entry) {
-                return;
-            }
-            open.remove(outputId);
-        }
-        entry.session.close();
     }
 
     /**
@@ -126,7 +115,19 @@ public final class SharedSessionRegistry {
                 }
                 closed = true;
             }
-            release(outputId, entry);
+            release();
+        }
+
+        /** Releases this flow; the last one closes the session. */
+        private void release() throws Exception {
+            synchronized (SharedSessionRegistry.this) {
+                entry.users--;
+                if (entry.users > 0 || open.get(outputId) != entry) {
+                    return;
+                }
+                open.remove(outputId);
+            }
+            entry.session.close();
         }
     }
 }

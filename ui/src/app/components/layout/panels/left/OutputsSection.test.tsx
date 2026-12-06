@@ -45,10 +45,10 @@ describe('OutputsSection', () => {
   it('lists every output with its connector, flows and unsaved mark, and opens one', () => {
     render(<OutputsSection />);
 
-    const row = screen.getByText('readings').closest('[role="button"]') as HTMLElement;
+    const row = screen.getByText('readings').closest('button') as HTMLElement;
     expect(within(row).getByText('FILE')).toBeInTheDocument();
     expect(within(row).getByText('2 flows')).toBeInTheDocument();
-    const other = screen.getByText('sensor-queue').closest('[role="button"]') as HTMLElement;
+    const other = screen.getByText('sensor-queue').closest('button') as HTMLElement;
     expect(within(other).getByText('AMQP')).toBeInTheDocument();
     expect(within(other).getByTitle('Unsaved changes')).toBeInTheDocument();
 

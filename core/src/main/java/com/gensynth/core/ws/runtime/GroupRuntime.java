@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
 import java.util.Set;
 
@@ -33,9 +34,9 @@ public class GroupRuntime {
     public final List<FlowRuntime> flows = new ArrayList<>();
     /**
      * Sends the messages of the group while it runs; null while stopped or paused. Changed under
-     * the state lock; volatile because the sequential groups runner reads it without the lock.
+     * the state lock; atomic because the sequential groups runner reads it without the lock.
      */
-    public volatile IGroupDispatcher dispatcher;
+    private final AtomicReference<IGroupDispatcher> dispatcher = new AtomicReference<>();
     /**
      * First tick on which the group sends since it started: the first tick seen plus the start
      * delay (0 = no tick seen yet). Guarded by the state lock.
@@ -52,6 +53,24 @@ public class GroupRuntime {
         this.threads = threads;
         this.outputMode = OutputMode.fromValue(outputMode).wireValue();
         this.enabled = enabled;
+    }
+
+    /**
+     * Dispatcher that sends the messages of the group while it runs.
+     *
+     * @return the dispatcher, or {@code null} while the group is stopped or paused
+     */
+    public IGroupDispatcher dispatcher() {
+        return dispatcher.get();
+    }
+
+    /**
+     * Replaces the dispatcher of the group. Call it under the state lock.
+     *
+     * @param newDispatcher the dispatcher of the new run, or {@code null} when the group stops or pauses
+     */
+    public void setDispatcher(IGroupDispatcher newDispatcher) {
+        dispatcher.set(newDispatcher);
     }
 
     /**

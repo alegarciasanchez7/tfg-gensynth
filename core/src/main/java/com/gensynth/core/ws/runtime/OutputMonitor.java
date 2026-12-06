@@ -92,7 +92,7 @@ public final class OutputMonitor {
      * @param error   why it failed, or null
      * @param message the message, or null when it could not be generated
      */
-    public void record(FlowRuntime flow, GroupRuntime group, long tick, Result result, String error, String message) {
+    public void add(FlowRuntime flow, GroupRuntime group, long tick, Result result, String error, String message) {
         boolean truncated = message != null && message.length() > MAX_MESSAGE_CHARS;
         String kept = truncated ? message.substring(0, MAX_MESSAGE_CHARS) : message;
         Deque<Entry> entries = byFlow.computeIfAbsent(flow.id, id -> new ArrayDeque<>());

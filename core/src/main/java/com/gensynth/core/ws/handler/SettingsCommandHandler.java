@@ -25,6 +25,7 @@ import static com.gensynth.core.ws.BridgeProtocol.INVALID_PAYLOAD;
  */
 public class SettingsCommandHandler implements CommandHandler {
     private static final String FIELD = "field";
+    private static final String SOURCE_SETTINGS = "SETTINGS";
     private static final String PATH = "path";
 
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
@@ -58,18 +59,7 @@ public class SettingsCommandHandler implements CommandHandler {
         UiBridgeWebSocketServer server = ctx.getServer();
         JsonNode tickNode = payload == null ? null : payload.get("tick");
         JsonNode groupsModeNode = payload == null ? null : payload.get(ProjectSettings.GROUPS_MODE);
-        if (tickNode == null && groupsModeNode == null) {
-            server.sendError(conn, commandId, INVALID_PAYLOAD, "UPDATE_SETTINGS requires a 'tick' object or a 'groupsMode'",
-                Map.of(FIELD, "tick"));
-            return;
-        }
-        if (tickNode != null && !tickNode.isObject()) {
-            server.sendError(conn, commandId, INVALID_PAYLOAD, "UPDATE_SETTINGS requires a 'tick' object", Map.of(FIELD, "tick"));
-            return;
-        }
-        if (groupsModeNode != null && (!groupsModeNode.isTextual() || !OutputMode.isValid(groupsModeNode.asText()))) {
-            server.sendError(conn, commandId, INVALID_PAYLOAD, "groupsMode must be 'parallel' or 'sequential'",
-                Map.of(FIELD, ProjectSettings.GROUPS_MODE));
+        if (!isValidSettingsPayload(conn, commandId, tickNode, groupsModeNode)) {
             return;
         }
 
@@ -98,11 +88,35 @@ public class SettingsCommandHandler implements CommandHandler {
         server.sendAck(conn, commandId, "settings_updated", Map.of("settings", settings.toPayload()));
         broadcastSettingsUpdate();
         if (tick != null) {
-            server.logToBackend("info", "SETTINGS", "Tick clock set to " + tick.describe(), commandId);
+            server.logToBackend("info", SOURCE_SETTINGS, "Tick clock set to " + tick.describe(), commandId);
         }
         if (groupsMode != null) {
-            server.logToBackend("info", "SETTINGS", "Groups run in " + groupsMode.wireValue() + " mode", commandId);
+            server.logToBackend("info", SOURCE_SETTINGS, "Groups run in " + groupsMode.wireValue() + " mode", commandId);
         }
+    }
+
+    /**
+     * Checks the shape of an UPDATE_SETTINGS payload, sending the error when it is wrong.
+     *
+     * @return {@code true} when it sets a tick object, a valid groups mode or both
+     */
+    private boolean isValidSettingsPayload(WebSocket conn, String commandId, JsonNode tickNode, JsonNode groupsModeNode) {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        if (tickNode == null && groupsModeNode == null) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, "UPDATE_SETTINGS requires a 'tick' object or a 'groupsMode'",
+                Map.of(FIELD, "tick"));
+            return false;
+        }
+        if (tickNode != null && !tickNode.isObject()) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, "UPDATE_SETTINGS requires a 'tick' object", Map.of(FIELD, "tick"));
+            return false;
+        }
+        if (groupsModeNode != null && (!groupsModeNode.isTextual() || !OutputMode.isValid(groupsModeNode.asText()))) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, "groupsMode must be 'parallel' or 'sequential'",
+                Map.of(FIELD, ProjectSettings.GROUPS_MODE));
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -175,7 +189,7 @@ public class SettingsCommandHandler implements CommandHandler {
 
         Map<String, Object> outputFolder = ctx.outputFolderPayload();
         server.sendAck(conn, commandId, "output_folder_updated", Map.of("outputFolder", outputFolder));
-        server.logToBackend("info", "SETTINGS", "Output folder set to " + outputFolder.get(PATH), commandId);
+        server.logToBackend("info", SOURCE_SETTINGS, "Output folder set to " + outputFolder.get(PATH), commandId);
     }
 
     /**

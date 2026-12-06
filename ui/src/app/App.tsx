@@ -112,7 +112,6 @@ export default function App() {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty && !closingRef.current) {
         e.preventDefault();
-        e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);

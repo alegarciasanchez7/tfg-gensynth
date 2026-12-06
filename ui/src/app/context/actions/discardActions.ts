@@ -359,7 +359,7 @@ export interface DiscardContext {
 async function sendDiscardCommands(ctx: DiscardContext, commands: DiscardCommand[]): Promise<void> {
   try {
     for (const command of commands) {
-      await bridge.send(command.type, command.payload);
+      await bridge.send(command.type, command.payload); // NOSONAR: in order on purpose, each revert may depend on the previous one
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
