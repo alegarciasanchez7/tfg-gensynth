@@ -1,4 +1,4 @@
-import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
+import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingResult, RecordingStatus, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
 
 /**
  * Tipos para la comunicación con el Core Java
@@ -39,7 +39,10 @@ export type CoreMessageType =
   | 'OPEN_PROJECT_REQUESTED'
   | 'CLOSE_REQUESTED'
   | 'OUTPUTS_UPDATE'
-  | 'OUTPUT_MONITOR';
+  | 'OUTPUT_MONITOR'
+  | 'RECORDING_STATUS'
+  | 'RECORDING_SAVED'
+  | 'PICK_RECORDING_FILE_RESULT';
 
 export interface CoreMessage<T = unknown> {
   type: CoreMessageType;
@@ -240,7 +243,10 @@ export type UICommandType =
   | 'DELETE_OUTPUT'
   | 'SUBSCRIBE_OUTPUT_MONITOR'
   | 'UNSUBSCRIBE_OUTPUT_MONITOR'
-  | 'OPEN_OUTPUT_FILE';
+  | 'OPEN_OUTPUT_FILE'
+  | 'UPDATE_RECORDING'
+  | 'PICK_RECORDING_FILE'
+  | 'OPEN_RECORDING_FOLDER';
 
 export interface StartGroupCommandPayload {
   groupId: string;
@@ -552,6 +558,39 @@ export interface UILogCommandPayload {
   message: string;
 }
 
+/**
+ * UPDATE_RECORDING: arms REC for the next run (`enabled: true`, an absolute `.gsrec` path and at
+ * least one result) or turns it off. Refused with SIMULATION_RUNNING while the simulation runs.
+ */
+export interface UpdateRecordingCommandPayload {
+  enabled: boolean;
+  path?: string;
+  results?: RecordingResult[];
+  /** Written in the header of the recording. */
+  projectName?: string;
+}
+
+/** Answer of UPDATE_RECORDING: the new REC state. */
+export interface UpdateRecordingResponsePayload {
+  recording: RecordingStatus;
+}
+
+/** PICK_RECORDING_FILE (desktop): the save dialog of the recording, starting at this path. */
+export interface PickRecordingFileCommandPayload {
+  suggestedPath?: string;
+}
+
+/** Answer of PICK_RECORDING_FILE: the chosen .gsrec path, or cancelled. */
+export interface PickRecordingFileResponsePayload {
+  status: 'success' | 'cancelled';
+  path?: string;
+}
+
+/** OPEN_RECORDING_FOLDER: shows the folder of a saved recording in the file explorer. */
+export interface OpenRecordingFolderCommandPayload {
+  path: string;
+}
+
 export interface UICommandPayloadMap {
   START_SYSTEM: undefined;
   STOP_SYSTEM: undefined;
@@ -597,6 +636,9 @@ export interface UICommandPayloadMap {
   SUBSCRIBE_OUTPUT_MONITOR: MonitorTarget;
   UNSUBSCRIBE_OUTPUT_MONITOR: MonitorTarget | Record<string, never>;
   OPEN_OUTPUT_FILE: MonitorTarget;
+  UPDATE_RECORDING: UpdateRecordingCommandPayload;
+  PICK_RECORDING_FILE: PickRecordingFileCommandPayload | undefined;
+  OPEN_RECORDING_FOLDER: OpenRecordingFolderCommandPayload;
 }
 
 export interface UICommand<T extends UICommandType = UICommandType> {
@@ -656,6 +698,8 @@ export interface InitialStatePayload {
   outputFolder?: OutputFolderInfo;
   /** Outputs of the project (optional for cores older than 0.6.2). */
   outputs?: SharedOutput[];
+  /** REC state (optional for cores older than 0.7.0). */
+  recording?: RecordingStatus;
 }
 
 export interface GroupState {

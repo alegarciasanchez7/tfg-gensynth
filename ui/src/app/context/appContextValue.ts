@@ -5,7 +5,7 @@
 
 import { createContext } from 'react';
 import type React from 'react';
-import type { Group, OutputMode, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
+import type { Group, OutputMode, RecordingResult, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
 import type { PickedProjectFile } from '../core/fileStorage';
 import type { UpdateCheckPayload } from '../core/types';
 import type { AppAction, AppState } from './reducer';
@@ -40,6 +40,16 @@ export interface AppContextValue {
     setOutputFolder: (path: string | null) => Promise<void>;
     /** Shows the folder of the current session in the file explorer. */
     openOutputFolder: () => Promise<void>;
+
+    // Recording (REC): a run recorded in a .gsrec file to replay it
+    /** Arms REC for the next START with a file and the results to keep, or turns it off (null). */
+    updateRecording: (settings: { path: string; results: RecordingResult[] } | null) => Promise<boolean>;
+    /** Save dialog of the recording file (desktop app); null when cancelled. */
+    pickRecordingFile: (suggestedPath?: string) => Promise<string | null>;
+    /** Shows the folder of a saved recording in the file explorer. */
+    openRecordingFolder: (path: string) => Promise<void>;
+    /** Hides the "Recording saved" bar of the Logs tab. */
+    dismissLastRecording: () => void;
 
     // Updates: nothing is downloaded or installed unless the user asks for it
     checkForUpdates: (options: { silent: boolean }) => Promise<UpdateCheckPayload | null>;

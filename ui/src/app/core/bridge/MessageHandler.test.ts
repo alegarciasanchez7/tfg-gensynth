@@ -169,6 +169,8 @@ describe('MessageHandler typed events', () => {
       ['ROLLBACK_REPORT', 'rollback-report'],
       ['SETTINGS_UPDATE', 'settings-update'],
       ['UPDATE_STATUS', 'update-status'],
+      ['RECORDING_STATUS', 'recording-status'],
+      ['RECORDING_SAVED', 'recording-saved'],
     ];
     for (const [type, event] of events) {
       handler.handleMessage(JSON.stringify({ type, timestamp: 1, payload }));

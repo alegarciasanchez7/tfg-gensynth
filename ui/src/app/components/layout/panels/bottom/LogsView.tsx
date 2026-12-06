@@ -2,8 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import {
   Circle, AlertTriangle, AlertCircle, Bug, Trash2, Send, ChevronDown
 } from 'lucide-react';
-import type { ConnectorHealthSummary, Group } from '../../../../types';
+import type { ConnectorHealthSummary, Group, RecordingSaved } from '../../../../types';
 import { SessionFolderBar } from './SessionFolderBar';
+import { RecordingSavedBar } from './RecordingSavedBar';
 
 const levelCfg = {
   info:  { color: 'text-sky-500',     dot: 'bg-sky-500',     label: 'INFO ' },
@@ -47,10 +48,17 @@ interface LogsViewProps {
   sessionOutputDir?: string | null;
   /** Shows the session folder in the file explorer. */
   onOpenSessionFolder?: () => void;
+  /** The last recording saved, shown above the logs until dismissed. */
+  lastRecording?: RecordingSaved | null;
+  /** Shows the folder of a recording in the file explorer. */
+  onShowRecordingInFolder?: (path: string) => void;
+  /** Hides the recording saved line. */
+  onDismissRecording?: () => void;
 }
 
 export function LogsView({
   entries, connectorHealthSummary, groups, onClear, sessionOutputDir = null, onOpenSessionFolder,
+  lastRecording = null, onShowRecordingInFolder, onDismissRecording,
 }: Readonly<LogsViewProps>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -155,6 +163,13 @@ export function LogsView({
       </div>
 
       <SessionFolderBar path={sessionOutputDir} onOpen={onOpenSessionFolder} />
+      {lastRecording && (
+        <RecordingSavedBar
+          recording={lastRecording}
+          onShowInFolder={onShowRecordingInFolder}
+          onDismiss={onDismissRecording}
+        />
+      )}
 
       {/* Toolbar */}
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--c-br2)] shrink-0">

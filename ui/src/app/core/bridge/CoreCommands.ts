@@ -1,5 +1,5 @@
 import { bridge } from '../bridge';
-import type { OpenOutputFolderResponsePayload, OutputFolderResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload } from '../types';
+import type { OpenOutputFolderResponsePayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
 import type { Group, MonitorTarget, ProjectSettings, SharedOutput, Variable } from '../../types';
 
 export const CoreCommands = {
@@ -88,8 +88,19 @@ export const CoreCommands = {
   installUpdate: (version: string) => bridge.send('INSTALL_UPDATE', { version }),
   cancelUpdate: () => bridge.send('CANCEL_UPDATE'),
 
+  // Recording (REC)
+  /** Arms REC for the next run, or turns it off (enabled: false). Refused while running. */
+  updateRecording: (payload: UpdateRecordingCommandPayload) =>
+    bridge.send<'UPDATE_RECORDING', UpdateRecordingResponsePayload>('UPDATE_RECORDING', payload),
+  /** Shows the folder of a saved recording in the file explorer. */
+  openRecordingFolder: (path: string) => bridge.send('OPEN_RECORDING_FOLDER', { path }),
+
   // Desktop specific
   pickDirectory: () => bridge.send('PICK_DIRECTORY'),
+  /** Save dialog of the recording file; answers the chosen .gsrec path. */
+  pickRecordingFile: (suggestedPath?: string) =>
+    bridge.send<'PICK_RECORDING_FILE', PickRecordingFileResponsePayload>(
+      'PICK_RECORDING_FILE', suggestedPath ? { suggestedPath } : undefined),
   /** Answers CLOSE_REQUESTED: true closes the window, false says the user is being asked. */
   closeWindow: (confirmed: boolean) => bridge.send('CLOSE_WINDOW', { confirmed }),
 

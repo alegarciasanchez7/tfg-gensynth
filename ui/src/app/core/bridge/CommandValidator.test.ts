@@ -132,6 +132,19 @@ describe('validateCommand per command type', () => {
     }
   });
 
+  it('checks the recording commands', () => {
+    expect(validate('PICK_RECORDING_FILE', undefined)).toBeNull();
+    expect(validate('UPDATE_RECORDING', { enabled: false })).toBeNull();
+    expect(validate('UPDATE_RECORDING', { enabled: true, path: '/tmp/run.gsrec' })).toBeNull();
+    expect(validate('UPDATE_RECORDING', { enabled: true, path: '/tmp/run.gsrec', results: ['sent', 'dropped'] })).toBeNull();
+    expect(validate('UPDATE_RECORDING', {})).toMatch(/enabled/);
+    expect(validate('UPDATE_RECORDING', { enabled: true })).toMatch(/path/);
+    expect(validate('UPDATE_RECORDING', { enabled: true, path: '/tmp/a', results: [] })).toMatch(/results/);
+    expect(validate('UPDATE_RECORDING', { enabled: true, path: '/tmp/a', results: ['lost'] })).toMatch(/results/);
+    expect(validate('OPEN_RECORDING_FOLDER', { path: '/tmp/run.gsrec' })).toBeNull();
+    expect(validate('OPEN_RECORDING_FOLDER', {})).toMatch(/path/);
+  });
+
   it('rejects a command the bridge does not support', () => {
     expect(validate('NOT_A_COMMAND' as never, undefined)).toBe('The command NOT_A_COMMAND is not supported by the current bridge');
   });

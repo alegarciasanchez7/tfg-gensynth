@@ -377,6 +377,40 @@ export interface OutputFolderInfo {
   custom: boolean;
 }
 
+/** Result of a message kept in a recording (REC). Mirrors RecordedResult in the Core. */
+export type RecordingResult = 'sent' | 'failed' | 'dropped';
+
+/**
+ * REC: whether the next run is recorded. Mirrors RecordingStatus (plus the default folder) in the
+ * Core: 'armed' records the next START, 'recording' is writing the file of the current run.
+ */
+export interface RecordingStatus {
+  state: 'off' | 'armed' | 'recording';
+  /** The .gsrec file chosen (armed) or being written (recording); null when off. */
+  path: string | null;
+  /** The results kept, in the order sent, failed, dropped. */
+  results: RecordingResult[];
+  /** Messages written so far (recording). */
+  messages: number;
+  /** Size of the file so far, in bytes (recording). */
+  bytes: number;
+  /** Why the last recording stopped or could not start, if it failed. */
+  error?: string;
+  /** Folder of new recordings when no path is chosen: `recordings` in the output folder. */
+  defaultFolder?: string;
+}
+
+/** RECORDING_SAVED: a run was recorded and its file closed (STOP). */
+export interface RecordingSaved {
+  path: string;
+  messages: number;
+  sent: number;
+  failed: number;
+  dropped: number;
+  durationMs: number;
+  bytes: number;
+}
+
 /** A newer release the user may install. Mirrors UpdateCheck in the Core. */
 export interface UpdateInfo {
   currentVersion: string;

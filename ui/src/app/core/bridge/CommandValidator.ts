@@ -109,6 +109,23 @@ function validateMonitorTarget(read: FieldReader, type: UICommandType): Error | 
 
 const noPayload: PayloadValidator = () => null;
 
+const RECORDING_RESULTS: ReadonlySet<unknown> = new Set(['sent', 'failed', 'dropped']);
+
+/** UPDATE_RECORDING: enabled; to arm, a path and a non-empty list of known results. */
+const validateUpdateRecording: PayloadValidator = (read) => {
+  const enabled = read('enabled');
+  if (typeof enabled !== 'boolean') {
+    return new Error('El comando UPDATE_RECORDING requiere enabled (boolean)');
+  }
+  if (!enabled) return null;
+  const results = read('results');
+  if (results !== undefined
+    && !(Array.isArray(results) && results.length > 0 && results.every((r) => RECORDING_RESULTS.has(r)))) {
+    return new Error('results must list sent, failed or dropped');
+  }
+  return requireStringField(read, 'path', 'El comando UPDATE_RECORDING requiere path para grabar');
+};
+
 const requireGroupId: PayloadValidator = (read, type) =>
   requireStringField(read, 'groupId', `El comando ${type} requiere groupId`);
 
@@ -130,7 +147,11 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
   CANCEL_UPDATE: noPayload,
   OPEN_OUTPUT_FOLDER: noPayload,
   PICK_DIRECTORY: noPayload,
+  PICK_RECORDING_FILE: noPayload,
   EXPORT_STATE: noPayload,
+  UPDATE_RECORDING: validateUpdateRecording,
+  OPEN_RECORDING_FOLDER: (read) =>
+    requireStringField(read, 'path', 'El comando OPEN_RECORDING_FOLDER requiere path'),
   START_GROUP: requireGroupId,
   STOP_GROUP: requireGroupId,
   PAUSE_GROUP: requireGroupId,

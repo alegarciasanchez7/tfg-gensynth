@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import { Power, Square, FolderOpen, Save, Settings, Package, Plus, FilePlus, MessageSquare, Download } from 'lucide-react';
 import type { SystemStatus, ConnectorHealthSummary, Variable } from '../../../types';
 import type { ConnectorPluginDescriptor } from '../../../core/types';
@@ -28,6 +28,8 @@ interface HeaderProps {
   availableUpdateVersion?: string | null;
   /** Opens the "update available" dialog again. */
   onShowUpdate?: () => void;
+  /** The REC control shown next to START. */
+  recordControl?: ReactNode;
 }
 
 const systemStatusCfg: Record<SystemStatus, { color: string; dot: string; label: string; pulse: boolean }> = {
@@ -83,6 +85,7 @@ export function Header({
   variables = [],
   availableUpdateVersion = null,
   onShowUpdate,
+  recordControl = null,
 }: Readonly<HeaderProps>) {
   const [showSettings, setShowSettings] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
@@ -164,6 +167,7 @@ export function Header({
             <><Power size={11} /> START</>
           )}
         </button>
+        {recordControl}
       </div>
 
       {/* Separator */}

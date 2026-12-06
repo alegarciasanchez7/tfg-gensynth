@@ -116,6 +116,9 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
               onClear={actions?.clearLogs}
               sessionOutputDir={state.sessionOutputDir}
               onOpenSessionFolder={actions?.openOutputFolder}
+              lastRecording={state.lastRecording}
+              onShowRecordingInFolder={actions?.openRecordingFolder}
+              onDismissRecording={actions?.dismissLastRecording}
             />
           )}
           {tab === 'stats'   && <StatsView running={running} />}

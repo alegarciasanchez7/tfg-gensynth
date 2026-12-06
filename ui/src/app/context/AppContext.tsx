@@ -29,6 +29,8 @@ import * as projectActions from './actions/projectActions';
 import * as templateActions from './actions/templateActions';
 import * as discardActions from './actions/discardActions';
 import * as settingsActions from './actions/settingsActions';
+import * as recordingActions from './actions/recordingActions';
+import { recordingProjectName } from '../core/recordingFiles';
 import * as updateActions from './actions/updateActions';
 
 // Hooks
@@ -381,6 +383,28 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
     [reportCommandError]
   );
 
+  // Recording (REC)
+  const recordingContext = useCallback((): recordingActions.RecordingActionContext => ({
+    dispatch,
+    getConnectionMode: () => stateRef.current.connectionMode,
+    getProjectName: () => recordingProjectName(stateRef.current.currentFileName),
+    reportCommandError,
+  }), [reportCommandError]);
+  const updateRecording = useCallback(
+    (settings: Parameters<AppContextValue['actions']['updateRecording']>[0]) =>
+      recordingActions.updateRecording(recordingContext())(settings),
+    [recordingContext]
+  );
+  const pickRecordingFile = useCallback(
+    (suggestedPath?: string) => recordingActions.pickRecordingFile(recordingContext())(suggestedPath),
+    [recordingContext]
+  );
+  const openRecordingFolder = useCallback(
+    (path: string) => recordingActions.openRecordingFolder(recordingContext())(path),
+    [recordingContext]
+  );
+  const dismissLastRecording = useCallback(() => dispatch({ type: 'SET_LAST_RECORDING', payload: null }), []);
+
   // UI / Logs
   const setBottomTab = useCallback((tab: 'logs' | 'stats' | 'preview') => {
     dispatch({ type: 'SET_BOTTOM_TAB', payload: tab });
@@ -423,6 +447,10 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       updateGroupsMode,
       setOutputFolder,
       openOutputFolder,
+      updateRecording,
+      pickRecordingFile,
+      openRecordingFolder,
+      dismissLastRecording,
       checkForUpdates,
       installUpdate,
       cancelUpdate,
@@ -453,6 +481,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
     startSystem, stopSystem, toggleSystem, newProjectState, loadProjectState, saveProjectState,
     saveProjectStateAs, discardItemChanges, discardAllChanges, setAutoSave, setAutoSaveInterval,
     updateTickSettings, updateGroupsMode, setOutputFolder, openOutputFolder, checkForUpdates, installUpdate, cancelUpdate,
+    updateRecording, pickRecordingFile, openRecordingFolder, dismissLastRecording,
     setUpdateDialogOpen, skipUpdateVersion, setCheckUpdatesAtStartup, clearUpdateStatus,
     selectGroup, selectOutput, selectFlow, selectVariable, clearVariableSelection, clearSelection,
     toggleGroupExpanded, startGroup, stopGroup, crudActions, getVariables, setFormatTemplate,

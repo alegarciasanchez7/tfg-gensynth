@@ -139,6 +139,23 @@ describe('rootReducer', () => {
     expect(next.formatTemplates).toEqual({ other: 'x', f1: '{"a":1}' });
   });
 
+  it('keeps the REC state and the last recording saved', () => {
+    expect(initialState.recording).toEqual({ state: 'off', path: null, results: ['sent', 'failed'], messages: 0, bytes: 0 });
+    const armed = rootReducer(initialState, {
+      type: 'SET_RECORDING',
+      payload: { state: 'armed', path: '/tmp/run.gsrec', results: ['failed'], messages: 0, bytes: 0 },
+    });
+    expect(armed.recording.path).toBe('/tmp/run.gsrec');
+    // Off without results (REC never armed in the Core): the last choice is proposed again
+    const off = rootReducer(armed, { type: 'SET_RECORDING', payload: { state: 'off', path: null, results: [], messages: 0, bytes: 0 } });
+    expect(off.recording).toEqual({ state: 'off', path: null, results: ['failed'], messages: 0, bytes: 0 });
+
+    const saved = { path: '/tmp/run.gsrec', messages: 3, sent: 3, failed: 0, dropped: 0, durationMs: 1000, bytes: 90 };
+    const withSaved = rootReducer(off, { type: 'SET_LAST_RECORDING', payload: saved });
+    expect(withSaved.lastRecording).toEqual(saved);
+    expect(rootReducer(withSaved, { type: 'SET_LAST_RECORDING', payload: null }).lastRecording).toBeNull();
+  });
+
   it('keeps the session folder reported by the Core', () => {
     const started = rootReducer(initialState, { type: 'SET_SESSION_OUTPUT_DIR', payload: '/out/OUTPUT_FILES_1' });
     expect(started.sessionOutputDir).toBe('/out/OUTPUT_FILES_1');

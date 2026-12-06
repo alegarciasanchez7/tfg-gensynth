@@ -1,4 +1,5 @@
 import { Header } from './components/layout/header/Header';
+import { RecordButton } from './components/layout/header/RecordButton';
 import { ResourceBar } from './components/layout/resource-bar/ResourceBar';
 import { LeftPanel } from './components/layout/panels/left/LeftPanel';
 import { Workspace } from './components/workspace/Workspace';
@@ -283,6 +284,7 @@ export default function App() {
             : null
         }
         onShowUpdate={() => actions.setUpdateDialogOpen(true)}
+        recordControl={<RecordButton />}
       />
 
       {/* ── Compact telemetry bar ───────────────────── */}

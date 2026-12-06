@@ -16,6 +16,8 @@ import type {
   UpdateInfo,
   ConnectorHealthSummary,
   SharedOutput,
+  RecordingSaved,
+  RecordingStatus,
 } from '../../types';
 import { createEmptyDirtyItems, type DirtyItems } from '../helpers/dirtyStateHelper';
 import { DEFAULT_PROJECT_SETTINGS } from '../../core/tickSettings';
@@ -98,6 +100,10 @@ export interface AppState {
   outputFolder: OutputFolderInfo | null;
   /** Folder of the current (or last) session, from SYSTEM_STATUS; null before the first START. */
   sessionOutputDir: string | null;
+  /** REC: whether the next run is recorded, or the progress of the recording being written. */
+  recording: RecordingStatus;
+  /** The last recording saved (STOP), shown in the Logs tab until dismissed; null if none. */
+  lastRecording: RecordingSaved | null;
 
   // Updates (the user always decides whether to install)
   /** Newer release found by the last check, or null. */
@@ -124,6 +130,15 @@ export interface AppState {
   isRestarting: boolean;
 }
 
+/** REC off, with the default results (sent and failed) the popover proposes. */
+export const INITIAL_RECORDING: RecordingStatus = {
+  state: 'off',
+  path: null,
+  results: ['sent', 'failed'],
+  messages: 0,
+  bytes: 0,
+};
+
 export const initialState: AppState = {
   isConnected: false,
   connectionMode: 'websocket',
@@ -147,6 +162,8 @@ export const initialState: AppState = {
   outputs: [],
   outputFolder: null,
   sessionOutputDir: null,
+  recording: INITIAL_RECORDING,
+  lastRecording: null,
   availableUpdate: null,
   updateDialogOpen: false,
   updateStatus: null,
@@ -168,6 +185,8 @@ export type AppAction =
   | { type: 'SET_CONNECTED'; payload: { connected: boolean; mode: 'websocket' | 'jcef' | 'mock' } }
   | { type: 'SET_SYSTEM_STATUS'; payload: SystemStatus }
   | { type: 'SET_SESSION_OUTPUT_DIR'; payload: string | null }
+  | { type: 'SET_RECORDING'; payload: RecordingStatus }
+  | { type: 'SET_LAST_RECORDING'; payload: RecordingSaved | null }
   | { type: 'TOGGLE_THEME' }
   | { type: 'SET_SELECTION'; payload: Selection }
   | { type: 'SET_BOTTOM_TAB'; payload: 'logs' | 'stats' | 'preview' }

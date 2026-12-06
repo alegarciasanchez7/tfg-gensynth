@@ -11,7 +11,7 @@ import type {
   TracePayload,
   UpdateStatusPayload,
 } from '../../core/types';
-import type { Variable, ProjectSettings, SharedOutput } from '../../types';
+import type { Variable, ProjectSettings, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
 import { normalizeOutputsFromSnapshot } from '../../core/fileStorage';
 import { normalizeProjectSettings } from '../../core/tickSettings';
 import type { AppState, AppAction } from '../reducer';
@@ -179,6 +179,17 @@ export function useBridgeSubscriptions({
             rollbackReport: snapshot.rollbackReport,
           },
         });
+        if (snapshot.recording) {
+          dispatch({ type: 'SET_RECORDING', payload: snapshot.recording });
+        }
+      }),
+
+      bridge.on('recording-status', (recording: RecordingStatus) => {
+        dispatch({ type: 'SET_RECORDING', payload: recording });
+      }),
+
+      bridge.on('recording-saved', (saved: RecordingSaved) => {
+        dispatch({ type: 'SET_LAST_RECORDING', payload: saved });
       }),
       
       bridge.on('log', (log: LogPayload) => {

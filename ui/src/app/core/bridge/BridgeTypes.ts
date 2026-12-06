@@ -19,7 +19,7 @@ import type {
   OpenProjectRequestedPayload,
   OutputMonitorPayload,
 } from '../types';
-import type { ProjectSettings, SharedOutput } from '../../types';
+import type { ProjectSettings, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
 
 export type EventCallback<T = unknown> = (data: T) => void;
 
@@ -77,6 +77,9 @@ export const SUPPORTED_COMMANDS = new Set<UICommandType>([
   'SUBSCRIBE_OUTPUT_MONITOR',
   'UNSUBSCRIBE_OUTPUT_MONITOR',
   'OPEN_OUTPUT_FILE',
+  'UPDATE_RECORDING',
+  'PICK_RECORDING_FILE',
+  'OPEN_RECORDING_FOLDER',
 ]);
 
 /**
@@ -88,6 +91,7 @@ export const USER_DIALOG_COMMANDS: ReadonlySet<UICommandType> = new Set<UIComman
   'LOAD_STATE',
   'SAVE_STATE',
   'PICK_DIRECTORY',
+  'PICK_RECORDING_FILE',
 ]);
 
 export interface EventMap {
@@ -119,5 +123,9 @@ export interface EventMap {
   'outputs-update': SharedOutput[];
   /** New messages of a live monitor the UI subscribed to. */
   'output-monitor': OutputMonitorPayload;
+  /** REC changed (armed, off) or a recording made progress (every second while it runs). */
+  'recording-status': RecordingStatus;
+  /** A recording was closed (STOP): its file and totals. */
+  'recording-saved': RecordingSaved;
   'NATIVE_FILE_DROPPED': { filename: string; base64: string };
 }
