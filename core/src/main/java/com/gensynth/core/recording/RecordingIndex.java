@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,6 +50,8 @@ public final class RecordingIndex implements AutoCloseable {
     private final byte[] results;
     private final List<String> flowIds;
     private final List<String> outputIds;
+    private final int[] resultCounts;
+    private final int[] flowCounts;
 
     private RecordingIndex(Path file, Path cache, RecordingCodec codec, Builder built) throws IOException {
         this.file = file;
@@ -65,6 +68,8 @@ public final class RecordingIndex implements AutoCloseable {
         this.results = Arrays.copyOf(built.results, size);
         this.flowIds = Collections.unmodifiableList(built.flowIds);
         this.outputIds = Collections.unmodifiableList(built.outputIds);
+        this.resultCounts = built.resultCounts;
+        this.flowCounts = Arrays.copyOf(built.flowCounts, built.flowIds.size());
         this.reader = new RandomAccessFile(cache.toFile(), "r");
     }
 
@@ -79,7 +84,7 @@ public final class RecordingIndex implements AutoCloseable {
      * @throws IOException              if it cannot be read or the cache written
      */
     public static RecordingIndex open(Path file, Path cacheDir, RecordingCodec codec) throws IOException {
-        if (!RecordingFormat.hasExtension(file.getFileName().toString())) {
+        if (!RecordingFormat.hasExtension(String.valueOf(file.getFileName()))) {
             throw new IllegalArgumentException("Not a GenSynth recording: expected a " + RecordingFormat.EXTENSION + " file");
         }
         Files.createDirectories(cacheDir);
@@ -161,6 +166,61 @@ public final class RecordingIndex implements AutoCloseable {
      */
     public RecordedResult result(int index) {
         return RecordedResult.values()[results[index]];
+    }
+
+    /**
+     * @param result a result
+     * @return how many messages of the recording have it
+     */
+    public int count(RecordedResult result) {
+        return resultCounts[result.ordinal()];
+    }
+
+    /**
+     * @return the messages of each flow, by flow id, in order of first appearance
+     */
+    public Map<String, Integer> flowCounts() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (int i = 0; i < flowIds.size(); i++) {
+            counts.put(flowIds.get(i), flowCounts[i]);
+        }
+        return counts;
+    }
+
+    /**
+     * @param index position of a message, from 0
+     * @return milliseconds since the message before it (0 for the first one)
+     */
+    public long sincePrevious(int index) {
+        return index == 0 ? 0 : Math.max(0, times[index] - times[index - 1]);
+    }
+
+    /**
+     * The messages over time: the recording split into equal intervals, with the messages and
+     * the failed ones of each.
+     *
+     * @param maxBins most intervals (at least 1)
+     * @return the timeline; no intervals when the recording has no messages
+     */
+    public RecordingTimeline timeline(int maxBins) {
+        if (size == 0) {
+            return new RecordingTimeline(0, 1, List.of(), List.of());
+        }
+        long start = times[0];
+        long span = Math.max(1, times[size - 1] - start + 1);
+        long binMs = Math.max(1, (span + maxBins - 1) / Math.max(1, maxBins));
+        int bins = (int) Math.min(maxBins, (span + binMs - 1) / binMs);
+        int[] total = new int[bins];
+        int[] failed = new int[bins];
+        for (int i = 0; i < size; i++) {
+            int bin = (int) Math.min(bins - 1L, Math.max(0, times[i] - start) / binMs);
+            total[bin]++;
+            if (results[i] == RecordedResult.FAILED.ordinal()) {
+                failed[bin]++;
+            }
+        }
+        return new RecordingTimeline(start, binMs, Arrays.stream(total).boxed().toList(),
+            Arrays.stream(failed).boxed().toList());
     }
 
     /** @return the distinct flow ids, in order of first appearance */
@@ -275,6 +335,8 @@ public final class RecordingIndex implements AutoCloseable {
         private final List<String> outputIds = new ArrayList<>();
         private final Map<String, Integer> flowIndex = new HashMap<>();
         private final Map<String, Integer> outputIndex = new HashMap<>();
+        private final int[] resultCounts = new int[RecordedResult.values().length];
+        private int[] flowCounts = new int[16];
         private int lineNumber;
         private IllegalArgumentException brokenLine;
 
@@ -342,6 +404,11 @@ public final class RecordingIndex implements AutoCloseable {
             flows[size] = intern(node.path("f").asText(""), flowIds, flowIndex);
             outputs[size] = intern(node.path("o").asText(""), outputIds, outputIndex);
             results[size] = (byte) RecordedResult.fromCode(node.path("r").asText()).ordinal();
+            resultCounts[results[size]]++;
+            if (flows[size] >= flowCounts.length) {
+                flowCounts = Arrays.copyOf(flowCounts, flowCounts.length * 2);
+            }
+            flowCounts[flows[size]]++;
             size++;
             cacheOut.write(bytes);
             cacheOut.write('\n');

@@ -452,9 +452,10 @@
                                 <file>${installer.packaging}/launchers/gensynth-cli.properties</file>
                             </launcher>
                         </launchers>
-                        <!-- Double clicking a .gsynth file opens it in the application -->
+                        <!-- Double clicking a .gsynth project or a .gsrec recording opens it in the application -->
                         <fileAssociations>
                             <fileAssociation>${installer.packaging}/associations/gsynth.properties</fileAssociation>
+                            <fileAssociation>${installer.packaging}/associations/gsrec.properties</fileAssociation>
                         </fileAssociations>
                     </configuration>
                 </plugin>

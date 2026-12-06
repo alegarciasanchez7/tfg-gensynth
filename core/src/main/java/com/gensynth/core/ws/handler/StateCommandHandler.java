@@ -8,6 +8,7 @@ import com.gensynth.core.model.ProjectSettings;
 import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.persistence.ProjectFileFormat;
+import com.gensynth.core.recording.RecordingFormat;
 import com.gensynth.core.util.UniqueNames;
 import com.gensynth.core.ws.BridgeContext;
 import com.gensynth.core.ws.UiBridgeWebSocketServer;
@@ -17,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -85,7 +87,8 @@ public class StateCommandHandler implements CommandHandler {
     /**
      * Handles the REQUEST_OPEN_PROJECT command, sent by the command line ({@code edit}) or by a
      * second launch of the application (double click on a project file): the desktop window
-     * opens the project, or a new one, through the same steps as Load or New.
+     * opens the project, or a new one, through the same steps as Load or New; a {@code .gsrec}
+     * recording opens in replay mode.
      *
      * @param conn      the connection that asked
      * @param commandId the command identifier
@@ -97,7 +100,13 @@ public class StateCommandHandler implements CommandHandler {
         if (filePath != null && filePath.isBlank()) {
             filePath = null;
         }
-        if (filePath != null) {
+        if (filePath != null && RecordingFormat.hasExtension(filePath)) {
+            // A recording opens in replay mode: the window reads it (it may be large), only check it exists
+            if (!Files.isRegularFile(Path.of(filePath))) {
+                server.sendError(conn, commandId, "LOAD_FAILED", "File not found: " + filePath, Map.of(FILE_PATH, filePath));
+                return;
+            }
+        } else if (filePath != null) {
             try {
                 // Checked here so the one asking learns at once that the file cannot be opened
                 ProjectFileFormat.read(Path.of(filePath), ctx.getObjectMapper());
@@ -526,6 +535,8 @@ public class StateCommandHandler implements CommandHandler {
         payload.put(SETTINGS, ctx.getProjectSettings().toPayload());
         payload.put("outputFolder", ctx.outputFolderPayload());
         payload.put("recording", ctx.getServer().recordingCommandHandler.statusPayload());
+        // The recording open in replay mode, so a reloaded UI goes back to it; null in the editor
+        payload.put("replay", ctx.getServer().replayCommandHandler.openedPayload());
         payload.put("metrics", server.systemCommandHandler.buildMetricsPayload(null));
         payload.put("connectorCatalog", ctx.getConnectorCatalogService().listAvailableConnectors());
 

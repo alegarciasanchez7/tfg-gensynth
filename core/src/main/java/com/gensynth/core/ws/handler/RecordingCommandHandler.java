@@ -129,7 +129,7 @@ public class RecordingCommandHandler implements CommandHandler {
             return;
         }
         Path folder = file.getParent();
-        if (!ctx.getFolderOpener().open(folder)) {
+        if (folder == null || !ctx.getFolderOpener().open(folder)) {
             server.sendError(conn, commandId, "UNSUPPORTED_OPERATION",
                 "This computer cannot open folders (no graphical desktop). The folder is " + folder, Map.of(PATH, folder.toString()));
             return;

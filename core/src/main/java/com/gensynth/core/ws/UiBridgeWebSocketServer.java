@@ -9,7 +9,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.api.IFolderOpener;
 import com.gensynth.core.api.IPluginInstaller;
 import com.gensynth.core.api.IRecorder;
+import com.gensynth.core.api.IReplayService;
 import com.gensynth.core.recording.Recorder;
+import com.gensynth.core.recording.ReplayService;
 import com.gensynth.core.recording.RecordingCodec;
 import com.gensynth.core.api.ITickClock;
 import com.gensynth.core.desktop.DesktopFolderOpener;
@@ -120,8 +122,17 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         "REQUEST_OPEN_PROJECT",
         "CLOSE_WINDOW",
         "UPDATE_RECORDING",
-        "OPEN_RECORDING_FOLDER"
+        "OPEN_RECORDING_FOLDER",
+        "OPEN_RECORDING",
+        "CLOSE_RECORDING",
+        "GET_REPLAY_MESSAGES"
     );
+
+    /** Commands refused while a recording is open: the replay mode owns the outputs. */
+    private static final Set<String> REFUSED_IN_REPLAY = Set.of("START_SYSTEM", "START_GROUP");
+
+    /** Folder of the uncompressed copies of the recordings open in replay mode, in the state folder. */
+    public static final String REPLAY_CACHE_FOLDER = "replay-cache";
 
     /** Time the desktop UI has to answer a close request before a new click closes at once. */
     static final long CLOSE_ANSWER_TIMEOUT_MS = 2_000;
@@ -211,6 +222,11 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     /** Records the messages of a run in a .gsrec file (armed by UPDATE_RECORDING or start --record). */
     final IRecorder recorder = new Recorder(new RecordingCodec(), System::currentTimeMillis,
         recordingCommandHandler::onWriteFailed);
+    /** Replay mode: opens a recording and reads its feed (OPEN_RECORDING, GET_REPLAY_MESSAGES). */
+    public final ReplayCommandHandler replayCommandHandler = new ReplayCommandHandler(bridgeContext);
+    /** The recording open in replay mode, with its cache in the state folder. */
+    final IReplayService replayService = new ReplayService(
+        AppPaths.current().stateDir().resolve(REPLAY_CACHE_FOLDER), new RecordingCodec());
     public final UpdateCommandHandler updateCommandHandler =
         new UpdateCommandHandler(bridgeContext, GitHubUpdateService.forCurrentInstallation());
     /** Global simulation clock; runs exactly while the system is running (see BridgeContext#setSystemRunning). */
@@ -593,6 +609,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             bridgeContext.setSystemRunning(false);
         }
 
+        // Deletes the cache of the recording open in replay mode
+        replayService.close();
         tickClock.shutdown();
         flowCommandHandler.shutdown();
         scheduler.shutdownNow();
@@ -683,6 +701,13 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
                 return;
             }
 
+            if (REFUSED_IN_REPLAY.contains(type) && replayService.isOpen()) {
+                sendError(conn, commandId, clientRequestId, "REPLAY_MODE_ACTIVE",
+                    "A recording is open: go back to the editor to run the simulation", Map.of("command", type));
+                sendTrace(conn, commandId, "END", type, System.currentTimeMillis() - startTime, ERROR);
+                return;
+            }
+
             if (!dispatchProjectCommand(conn, type, payload, commandId)) {
                 dispatchApplicationCommand(conn, type, payload, commandId);
             }
@@ -745,6 +770,9 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "CLOSE_WINDOW" -> handleCloseWindow(conn, commandId, payload);
             case "UPDATE_RECORDING" -> recordingCommandHandler.handleUpdateRecording(conn, payload, commandId);
             case "OPEN_RECORDING_FOLDER" -> recordingCommandHandler.handleOpenRecordingFolder(conn, payload, commandId);
+            case "OPEN_RECORDING" -> replayCommandHandler.handleOpenRecording(conn, payload, commandId);
+            case "CLOSE_RECORDING" -> replayCommandHandler.handleCloseRecording(conn, commandId);
+            case "GET_REPLAY_MESSAGES" -> replayCommandHandler.handleGetReplayMessages(conn, payload, commandId);
             case "SAVE_STATE" -> stateCommandHandler.handleSaveState(conn, commandId);
             case "SUBSCRIBE_METRICS" -> systemCommandHandler.handleSubscribeMetrics(conn, commandId);
             case "UNSUBSCRIBE_METRICS" -> systemCommandHandler.handleUnsubscribeMetrics(conn, commandId);

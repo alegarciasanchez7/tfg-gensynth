@@ -24,6 +24,11 @@ public class GensynthMessageRouter extends CefMessageRouterHandlerAdapter {
     private static final javax.swing.filechooser.FileNameExtensionFilter RECORDING_FILE_FILTER =
             new javax.swing.filechooser.FileNameExtensionFilter(
                     "GenSynth recording (*" + RecordingFormat.EXTENSION + ")", RecordingFormat.EXTENSION.substring(1));
+    /** Load accepts projects and recordings: a recording opens in replay mode. */
+    private static final javax.swing.filechooser.FileNameExtensionFilter PROJECT_OR_RECORDING_FILTER =
+            new javax.swing.filechooser.FileNameExtensionFilter(
+                    "GenSynth project or recording (*" + ProjectFileFormat.EXTENSION + ", *" + RecordingFormat.EXTENSION + ")",
+                    ProjectFileFormat.EXTENSION.substring(1), RecordingFormat.EXTENSION.substring(1));
     private static final String DEFAULT_PROJECT_FILE_NAME = "gen-synth-project" + ProjectFileFormat.EXTENSION;
     private static final String OPEN_EXTERNAL_URL = "OPEN_EXTERNAL_URL";
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -83,6 +88,7 @@ public class GensynthMessageRouter extends CefMessageRouterHandlerAdapter {
             case "PICK_DIRECTORY" -> pickDirectory(commandId(command), server, callback);
             case "PICK_RECORDING_FILE" -> pickRecordingFile(command, server, callback);
             case "LOAD_STATE" -> loadState(command, server, callback, browser);
+            case "OPEN_RECORDING" -> openRecording(command, request, server, callback, browser);
             // Route the command to the main server logic using the virtual socket
             default -> dispatch(server, request, callback, browser);
         }
@@ -166,18 +172,66 @@ public class GensynthMessageRouter extends CefMessageRouterHandlerAdapter {
         String filePath = command.path("payload").path("filePath").asText("");
         if (!filePath.isBlank()) {
             runFileDialog(commandId, callback,
-                    () -> loadProject(new java.io.File(filePath), commandId, server, callback, browser));
+                    () -> loadFile(new java.io.File(filePath), commandId, server, callback, browser));
             return;
         }
         runFileDialog(commandId, callback, () -> {
             java.util.Optional<java.io.File> selected =
-                    DesktopFileChooser.openFile(parentFrame, "Load Gen-Synth Project", PROJECT_FILE_FILTER);
+                    DesktopFileChooser.openFile(parentFrame, "Load Gen-Synth Project", PROJECT_OR_RECORDING_FILTER);
             if (selected.isPresent()) {
-                loadProject(selected.get(), commandId, server, callback, browser);
+                loadFile(selected.get(), commandId, server, callback, browser);
             } else {
                 answerCancelled("LOAD_STATE", commandId, server, callback);
             }
         });
+    }
+
+    /**
+     * Loads a project, or opens a recording in replay mode when the file is a {@code .gsrec}
+     * (chosen in Load, sent by the command line or opened with a double click).
+     */
+    private void loadFile(java.io.File file, String commandId, UiBridgeWebSocketServer server,
+                          CefQueryCallback callback, CefBrowser browser) {
+        if (RecordingFormat.hasExtension(file.getName())) {
+            dispatch(server, openRecordingCommand(commandId, file.getAbsolutePath()), callback, browser);
+        } else {
+            loadProject(file, commandId, server, callback, browser);
+        }
+    }
+
+    /**
+     * Opens a recording in replay mode: without a file path, the user picks it in an open dialog.
+     */
+    private void openRecording(com.fasterxml.jackson.databind.JsonNode command, String request,
+                               UiBridgeWebSocketServer server, CefQueryCallback callback, CefBrowser browser) {
+        if (!command.path("payload").path("filePath").asText("").isBlank()) {
+            dispatch(server, request, callback, browser);
+            return;
+        }
+        String commandId = commandId(command);
+        runFileDialog(commandId, callback, () -> {
+            java.util.Optional<java.io.File> selected =
+                    DesktopFileChooser.openFile(parentFrame, "Open a GenSynth recording", RECORDING_FILE_FILTER);
+            if (selected.isPresent()) {
+                dispatch(server, openRecordingCommand(commandId, selected.get().getAbsolutePath()), callback, browser);
+            } else {
+                answerCancelled("OPEN_RECORDING", commandId, server, callback);
+            }
+        });
+    }
+
+    /**
+     * @param commandId the identifier of the command received from the UI, kept so its answer settles it
+     * @param path      absolute path of the recording
+     * @return the OPEN_RECORDING command for the Core
+     */
+    static String openRecordingCommand(String commandId, String path) {
+        com.fasterxml.jackson.databind.node.ObjectNode command = JSON.createObjectNode();
+        command.put("type", "OPEN_RECORDING");
+        command.put("commandId", commandId);
+        command.put("protocolVersion", "1.0.0");
+        command.putObject("payload").put("filePath", path);
+        return command.toString();
     }
 
     /**

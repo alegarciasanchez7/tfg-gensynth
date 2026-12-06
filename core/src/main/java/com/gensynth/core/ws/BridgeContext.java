@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.api.IFolderOpener;
 import com.gensynth.core.api.IPluginInstaller;
 import com.gensynth.core.api.IRecorder;
+import com.gensynth.core.api.IReplayService;
 import com.gensynth.core.api.ITickClock;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.DevicePreferences;
@@ -171,6 +172,13 @@ public class BridgeContext {
      */
     public IRecorder getRecorder() {
         return server.recorder;
+    }
+
+    /**
+     * @return the recording open in replay mode
+     */
+    public IReplayService getReplayService() {
+        return server.replayService;
     }
 
     /**

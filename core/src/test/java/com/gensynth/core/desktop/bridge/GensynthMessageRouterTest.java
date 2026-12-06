@@ -103,4 +103,16 @@ public class GensynthMessageRouterTest {
         verify(second).success("{\"type\":\"OK\"}");
         verify(first, never()).success(anyString());
     }
+
+    @Test
+    public void aRecordingChosenInLoadIsOpenedWithTheSameCommandId() {
+        // The UI waits for the answer of its LOAD_STATE: OPEN_RECORDING keeps that command id
+        com.fasterxml.jackson.databind.JsonNode command = GensynthMessageRouter.parse(
+            GensynthMessageRouter.openRecordingCommand("cmd_9", "C:\\runs\\a \"b\".gsrec"));
+
+        assertEquals("OPEN_RECORDING", command.path("type").asText());
+        assertEquals("cmd_9", command.path("commandId").asText());
+        assertEquals("1.0.0", command.path("protocolVersion").asText());
+        assertEquals("C:\\runs\\a \"b\".gsrec", command.path("payload").path("filePath").asText());
+    }
 }
