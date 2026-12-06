@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.api.IFolderOpener;
 import com.gensynth.core.api.IPluginInstaller;
 import com.gensynth.core.api.IRecorder;
+import com.gensynth.core.api.IReplayEngine;
 import com.gensynth.core.api.IReplayService;
 import com.gensynth.core.api.ITickClock;
 import com.gensynth.core.config.AppPaths;
@@ -179,6 +180,25 @@ public class BridgeContext {
      */
     public IReplayService getReplayService() {
         return server.replayService;
+    }
+
+    /**
+     * @return what sends a recording again (RERUN)
+     */
+    public IReplayEngine getReplayEngine() {
+        return server.replayEngine;
+    }
+
+    /**
+     * Picks the folder of a replay's files inside the chosen output folder (the default one when
+     * none was chosen or it is no longer writable).
+     *
+     * @return absolute path of the replay output folder (created by the first file written)
+     */
+    public String newReplayOutputDir() {
+        Path base = server.devicePreferences.sessionsFolder(AppPaths.current().outputsHome(),
+            warning -> server.sendLogToAll("warn", "REPLAY", warning));
+        return AppPaths.newReplayOutputDir(base);
     }
 
     /**

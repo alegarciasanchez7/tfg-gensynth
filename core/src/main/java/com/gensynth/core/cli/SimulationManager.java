@@ -2,6 +2,8 @@ package com.gensynth.core.cli;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gensynth.core.api.IReplayEngine;
+import com.gensynth.core.api.IReplayService;
 import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.DevicePreferences;
@@ -14,8 +16,17 @@ import com.gensynth.core.model.RecordingOptions;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.TickSettings;
 import com.gensynth.core.persistence.ProjectFileFormat;
+import com.gensynth.core.recording.RecordingCodec;
 import com.gensynth.core.recording.RecordingFormat;
+import com.gensynth.core.recording.RecordingIndex;
+import com.gensynth.core.recording.ReplayClock;
+import com.gensynth.core.recording.ReplayEngine;
+import com.gensynth.core.recording.ReplayRequest;
+import com.gensynth.core.recording.ReplayService;
+import com.gensynth.core.recording.ReplayStatus;
 import com.gensynth.core.ws.handler.RecordingCommandHandler;
+import com.gensynth.plugin.api.ConnectorContext;
+import com.gensynth.plugin.api.ConnectorSession;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,6 +62,17 @@ public class SimulationManager implements ISimulationManager {
         String newSession(Consumer<String> warnings);
 
         /**
+         * @param warnings receives what the user should know about the folder
+         * @return folder of the files written by a replay: {@code REPLAY_FILES_<date>} next to
+         *         the session folders
+         */
+        default String newReplay(Consumer<String> warnings) {
+            Path session = Path.of(newSession(warnings)).toAbsolutePath();
+            Path parent = session.getParent();
+            return AppPaths.newReplayOutputDir(parent != null ? parent : session);
+        }
+
+        /**
          * @return the folder where the next sessions create their folder
          * @throws IllegalStateException if these folders have no preference to read
          */
@@ -71,6 +93,8 @@ public class SimulationManager implements ISimulationManager {
         }
     }
 
+    /** Folder of the uncompressed copy of the recording of {@code replay}, in the state folder. */
+    static final String REPLAY_CACHE_FOLDER = "replay-cache-cli";
     private static final String NO_OUTPUT_PREFERENCE = "The output folder cannot be changed in this session";
 
     /**
@@ -87,6 +111,11 @@ public class SimulationManager implements ISimulationManager {
         @Override
         public String newSession(Consumer<String> warnings) {
             return AppPaths.newSessionOutputDir(preferences().sessionsFolder(defaultFolder, warnings));
+        }
+
+        @Override
+        public String newReplay(Consumer<String> warnings) {
+            return AppPaths.newReplayOutputDir(preferences().sessionsFolder(defaultFolder, warnings));
         }
 
         @Override
@@ -126,6 +155,11 @@ public class SimulationManager implements ISimulationManager {
     private final OutputFolders outputFolders;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private final Map<Integer, HeadlessSimulation> simulations = new LinkedHashMap<>();
+    /** The recording of {@code replay}, with its cache apart from the desktop application's. */
+    private final IReplayService replayService = new ReplayService(
+        AppPaths.current().stateDir().resolve(REPLAY_CACHE_FOLDER), new RecordingCodec());
+    private final IReplayEngine replayEngine = new ReplayEngine(this::openReplayOutput, ReplayClock.SYSTEM, status -> { });
+    private final Object replayLock = new Object();
     private int nextId = 1;
 
     /**
@@ -334,8 +368,51 @@ public class SimulationManager implements ISimulationManager {
     }
 
     @Override
+    public ReplayStatus startReplay(Path recording, ReplayRequest request) {
+        synchronized (replayLock) {
+            if (replayEngine.status().isActive()) {
+                throw new IllegalStateException("A replay is already running: stop it first (replay stop)");
+            }
+            if (!Files.isRegularFile(recording)) {
+                throw new IllegalArgumentException("File not found: " + recording);
+            }
+            RecordingIndex index = replayService.current()
+                .filter(open -> open.file().equals(recording.toAbsolutePath().normalize()))
+                .orElse(null);
+            if (index == null) {
+                try {
+                    index = replayService.open(recording.toAbsolutePath().normalize());
+                } catch (IOException e) {
+                    throw new IllegalArgumentException("Cannot read " + recording + ": " + e.getMessage(), e);
+                }
+            }
+            replayEngine.start(index, request, outputFolders.newReplay(warning -> { }));
+            return replayEngine.status();
+        }
+    }
+
+    @Override
+    public ReplayStatus replayStatus() {
+        return replayEngine.status();
+    }
+
+    @Override
+    public ReplayStatus stopReplay() {
+        replayEngine.stop();
+        return replayEngine.status();
+    }
+
+    // Opens an output of a replay with the connectors of the next simulations
+    private ConnectorSession openReplayOutput(String technology, Map<String, Object> config,
+                                              ConnectorContext context) throws Exception {
+        return connectorCatalog.get().openSession(technology, config, context);
+    }
+
+    @Override
     public synchronized void shutdown() {
         stopAll();
+        replayEngine.stop();
+        replayService.close();
     }
 
     /**

@@ -1,6 +1,10 @@
 package com.gensynth.core.ws.handler;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import com.gensynth.core.api.IReplayEngine;
 import com.gensynth.core.api.IReplayService;
 import com.gensynth.core.recording.RecordedMessage;
 import com.gensynth.core.recording.RecordedResult;
@@ -8,6 +12,9 @@ import com.gensynth.core.recording.RecordingIndex;
 import com.gensynth.core.recording.RecordingTimeline;
 import com.gensynth.core.recording.ReplayPage;
 import com.gensynth.core.recording.ReplayQuery;
+import com.gensynth.core.recording.ReplayRequest;
+import com.gensynth.core.recording.ReplaySpeed;
+import com.gensynth.core.recording.ReplayStatus;
 import com.gensynth.core.ws.BridgeContext;
 import com.gensynth.core.ws.UiBridgeWebSocketServer;
 import org.java_websocket.WebSocket;
@@ -21,16 +28,19 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.gensynth.core.ws.BridgeProtocol.INVALID_PAYLOAD;
 
 /**
- * Replay mode: OPEN_RECORDING, CLOSE_RECORDING and GET_REPLAY_MESSAGES.
+ * Replay mode: OPEN_RECORDING, CLOSE_RECORDING, GET_REPLAY_MESSAGES, and the RERUN of the open
+ * recording (START_REPLAY, PAUSE_REPLAY, RESUME_REPLAY, STOP_REPLAY, with REPLAY_STATUS).
  *
  * Opening reads the whole file once (it may take a few seconds for millions of messages), so it
  * runs in the background: the command is answered, and {@code RECORDING_OPENED} broadcast, when
@@ -46,6 +56,7 @@ public class ReplayCommandHandler implements CommandHandler {
     private static final String FIELD = "field";
     private static final String SOURCE = "REPLAY";
     private static final String MESSAGES = "messages";
+    private static final String REPLAY = "replay";
 
     private final BridgeContext ctx;
     /** RECORDING_OPENED of the open recording, also sent in INITIAL_STATE; null when none is open. */
@@ -101,6 +112,7 @@ public class ReplayCommandHandler implements CommandHandler {
     private void open(WebSocket conn, Path file, String commandId) {
         UiBridgeWebSocketServer server = ctx.getServer();
         try {
+            ctx.getReplayEngine().stop();
             RecordingIndex index = service().open(file);
             Map<String, Object> payload = Collections.unmodifiableMap(openedPayload(index));
             opened = payload;
@@ -134,6 +146,7 @@ public class ReplayCommandHandler implements CommandHandler {
      * Closes the open recording, if any, and tells every UI.
      */
     public void closeRecording() {
+        ctx.getReplayEngine().stop();
         boolean wasOpen = service().isOpen();
         service().close();
         opened = null;
@@ -181,6 +194,162 @@ public class ReplayCommandHandler implements CommandHandler {
     }
 
     /**
+     * Handles START_REPLAY: sends a range of the open recording again, see
+     * {@link #request(JsonNode, ObjectMapper)}. Answers {@code replay_started} with the first
+     * REPLAY_STATUS; the outputs open in the background, and an output that cannot open ends the
+     * replay with state {@code error}.
+     *
+     * @param conn      the connection
+     * @param payload   the payload
+     * @param commandId the command identifier
+     */
+    public void handleStartReplay(WebSocket conn, JsonNode payload, String commandId) {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        Optional<RecordingIndex> index = service().current();
+        if (index.isEmpty()) {
+            server.sendError(conn, commandId, "NO_RECORDING_OPEN", "No recording is open", Map.of());
+            return;
+        }
+        if (ctx.isSystemRunning()) {
+            server.sendError(conn, commandId, "SIMULATION_RUNNING", "Stop the simulation before replaying", Map.of());
+            return;
+        }
+        try {
+            ReplayRequest request = request(payload, ctx.getObjectMapper());
+            String outputDir = ctx.newReplayOutputDir();
+            ctx.getReplayEngine().start(index.get(), request, outputDir);
+            server.sendAck(conn, commandId, "replay_started", Map.of(REPLAY, ctx.getReplayEngine().status().toPayload()));
+            server.sendLogToAll("info", SOURCE, "Replay started: messages " + request.fromN() + " to "
+                + Math.min(request.toN(), index.get().size()) + passesText(request.passes()));
+        } catch (IReplayEngine.MissingPasswordException ex) {
+            server.sendError(conn, commandId, "PASSWORD_REQUIRED", ex.getMessage(), Map.of("outputId", ex.outputId(), FIELD, ex.field()));
+        } catch (IllegalStateException ex) {
+            server.sendError(conn, commandId, "REPLAY_RUNNING", ex.getMessage(), Map.of());
+        } catch (IllegalArgumentException ex) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD, ex.getMessage(), Map.of());
+        }
+    }
+
+    private static String passesText(Integer passes) {
+        if (passes == null) {
+            return ", until stopped";
+        }
+        return passes == 1 ? "" : ", " + passes + " times";
+    }
+
+    /**
+     * Handles PAUSE_REPLAY: the replay waits at the next message. Nothing happens when it is not
+     * running.
+     *
+     * @param conn      the connection
+     * @param commandId the command identifier
+     */
+    public void handlePauseReplay(WebSocket conn, String commandId) {
+        ctx.getReplayEngine().pause();
+        ctx.getServer().sendAck(conn, commandId, "replay_paused", Map.of(REPLAY, ctx.getReplayEngine().status().toPayload()));
+    }
+
+    /**
+     * Handles RESUME_REPLAY: a paused replay goes on from the same message, at the same pace.
+     *
+     * @param conn      the connection
+     * @param commandId the command identifier
+     */
+    public void handleResumeReplay(WebSocket conn, String commandId) {
+        ctx.getReplayEngine().resume();
+        ctx.getServer().sendAck(conn, commandId, "replay_resumed", Map.of(REPLAY, ctx.getReplayEngine().status().toPayload()));
+    }
+
+    /**
+     * Handles STOP_REPLAY: stops the replay and closes its outputs (their files are complete).
+     *
+     * @param conn      the connection
+     * @param commandId the command identifier
+     */
+    public void handleStopReplay(WebSocket conn, String commandId) {
+        ctx.getReplayEngine().stop();
+        ctx.getServer().sendAck(conn, commandId, "replay_stopped", Map.of(REPLAY, ctx.getReplayEngine().status().toPayload()));
+    }
+
+    /**
+     * Broadcasts REPLAY_STATUS when the replay changes state (started, next pass, paused, ended).
+     *
+     * @param status the new status
+     */
+    public void onReplayStatus(ReplayStatus status) {
+        ctx.getServer().broadcastMessage("REPLAY_STATUS", status.toPayload());
+        if ("finished".equals(status.state()) || "stopped".equals(status.state()) || "error".equals(status.state())) {
+            String text = "Replay " + status.state() + ": " + status.sent() + " sent, " + status.failed() + " failed"
+                + (status.error() == null ? "" : " (" + status.error() + ")");
+            ctx.getServer().sendLogToAll("error".equals(status.state()) ? "error" : "info", SOURCE, text);
+        }
+    }
+
+    /**
+     * Broadcasts REPLAY_STATUS every second while a replay runs, with the messages sent so far.
+     */
+    public void emitStatusTick() {
+        ReplayStatus status = ctx.getReplayEngine().status();
+        if ("running".equals(status.state())) {
+            ctx.getServer().broadcastMessage("REPLAY_STATUS", status.toPayload());
+        }
+    }
+
+    /**
+     * @return REPLAY_STATUS of the replay running, or of the last one (INITIAL_STATE)
+     */
+    public Map<String, Object> replayStatusPayload() {
+        return ctx.getReplayEngine().status().toPayload();
+    }
+
+    /**
+     * Reads START_REPLAY: {@code { fromN?, toN?, flows?, results?, speed, factor?, rate?, passes?, outputs? }}.
+     * {@code speed} is {@code 'pace'} (original pace times {@code factor}, 1 when missing),
+     * {@code 'max'} or {@code 'rate'} ({@code rate} messages per second). {@code passes} missing
+     * is once and null is until stopped. {@code outputs} maps output ids to the settings that
+     * replace the recorded ones (passwords included). The range defaults to the whole recording.
+     *
+     * @param payload the payload
+     * @param mapper  converts the settings of the outputs
+     * @return the request
+     * @throws IllegalArgumentException if a value is not valid
+     */
+    static ReplayRequest request(JsonNode payload, ObjectMapper mapper) {
+        JsonNode node = payload == null ? MissingNode.getInstance() : payload;
+        long fromN = node.path("fromN").asLong(1);
+        long toN = node.path("toN").isNumber() ? node.path("toN").asLong() : Long.MAX_VALUE;
+        Set<String> flows = new HashSet<>();
+        node.path("flows").forEach(flow -> flows.add(flow.asText()));
+        Set<RecordedResult> results = EnumSet.noneOf(RecordedResult.class);
+        node.path("results").forEach(result -> results.add(RecordedResult.fromWire(result.asText())));
+        ReplaySpeed speed = switch (node.path("speed").asText("pace")) {
+            case "pace" -> ReplaySpeed.pace(node.path("factor").isNumber() ? node.path("factor").asDouble() : 1.0);
+            case "max" -> ReplaySpeed.max();
+            case "rate" -> {
+                if (!node.path("rate").isNumber()) {
+                    throw new IllegalArgumentException("Give the rate in messages per second");
+                }
+                yield ReplaySpeed.fixedRate(node.path("rate").asDouble());
+            }
+            default -> throw new IllegalArgumentException("Unknown speed: " + node.path("speed").asText());
+        };
+        Integer passes;
+        if (node.has("passes") && node.get("passes").isNull()) {
+            passes = null;
+        } else if (node.path("passes").isInt()) {
+            passes = node.get("passes").asInt();
+        } else if (node.has("passes")) {
+            throw new IllegalArgumentException("passes must be a whole number, or null to repeat until stopped");
+        } else {
+            passes = 1;
+        }
+        Map<String, Map<String, Object>> outputs = new HashMap<>();
+        node.path("outputs").properties().forEach(entry -> outputs.put(entry.getKey(),
+            mapper.convertValue(entry.getValue(), new TypeReference<Map<String, Object>>() { })));
+        return new ReplayRequest(fromN, toN, flows, results, speed, passes, outputs);
+    }
+
+    /**
      * @return RECORDING_OPENED of the open recording, or null when none is open (INITIAL_STATE)
      */
     public Map<String, Object> openedPayload() {
@@ -192,7 +361,7 @@ public class ReplayCommandHandler implements CommandHandler {
     }
 
     static ReplayQuery query(JsonNode payload) {
-        JsonNode node = payload == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : payload;
+        JsonNode node = payload == null ? MissingNode.getInstance() : payload;
         Set<String> flows = new HashSet<>();
         node.path("flows").forEach(flow -> flows.add(flow.asText()));
         Set<RecordedResult> results = EnumSet.noneOf(RecordedResult.class);

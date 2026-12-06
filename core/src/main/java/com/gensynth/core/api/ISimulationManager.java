@@ -6,6 +6,8 @@ import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.RecordingOptions;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.TickSettings;
+import com.gensynth.core.recording.ReplayRequest;
+import com.gensynth.core.recording.ReplayStatus;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -125,7 +127,35 @@ public interface ISimulationManager {
     OutputFolderInfo changeOutputFolder(Path folder);
 
     /**
-     * Stops every running simulation and releases the engines. Safe to call more than once.
+     * Opens a recording and sends its messages again (RERUN), in the background, to the outputs
+     * of the recording; File Output writes in a {@code REPLAY_FILES_<date>} folder. Simulations
+     * may run at the same time; one replay runs at a time.
+     *
+     * @param recording the {@code .gsrec} file
+     * @param request   what to send and how
+     * @return the replay as it starts
+     * @throws IllegalArgumentException if the file is not a recording, the request is not valid,
+     *                                  or an output needs a password not given
+     *                                  ({@link IReplayEngine.MissingPasswordException})
+     * @throws IllegalStateException    if a replay is already running
+     */
+    ReplayStatus startReplay(Path recording, ReplayRequest request);
+
+    /**
+     * @return the replay running, or the last one
+     */
+    ReplayStatus replayStatus();
+
+    /**
+     * Stops the replay running, if any, and closes its outputs.
+     *
+     * @return the replay as it ended
+     */
+    ReplayStatus stopReplay();
+
+    /**
+     * Stops every running simulation and the replay, and releases the engines. Safe to call more
+     * than once.
      */
     void shutdown();
 }

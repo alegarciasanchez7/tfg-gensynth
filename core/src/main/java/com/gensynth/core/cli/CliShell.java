@@ -2,6 +2,7 @@ package com.gensynth.core.cli;
 
 import com.gensynth.core.api.IDesktopLauncher;
 import com.gensynth.core.api.IPluginInstaller;
+import com.gensynth.core.api.IReplayEngine;
 import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
@@ -9,6 +10,9 @@ import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.StartProblem;
 import com.gensynth.core.model.TickSettings;
 import com.gensynth.core.monitoring.ResourceUsage;
+import com.gensynth.core.recording.ReplayRequest;
+import com.gensynth.core.recording.ReplaySpeed;
+import com.gensynth.core.recording.ReplayStatus;
 import org.jline.utils.AttributedStyle;
 
 import java.io.BufferedReader;
@@ -19,9 +23,11 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -44,6 +50,12 @@ public class CliShell {
         {"start <file.gsynth|id>", "Start a project file (quote paths with spaces), or again by its id"},
         {"  --record [file.gsrec]", "Also record its messages in a file to replay them (default: recordings folder)"},
         {"  --record-results <list>", "Which messages to record: sent,failed,dropped (default sent,failed)"},
+        {"replay <file.gsrec>", "Send the messages of a recording again, to its outputs"},
+        {"  --speed <times>|max", "Original pace times this (default 1), or as fast as possible"},
+        {"  --rate <msg/s>", "A fixed number of messages per second instead"},
+        {"  --from <n> --to <n>", "Only the messages from #n to #n of the recording"},
+        {"  --repeat <n>|forever", "Send them n times, or until 'replay stop'"},
+        {"replay | replay stop", "Show the progress of the replay, or stop it"},
         {"see <file.gsynth>", "Show what a project contains, without running it"},
         {"edit <file.gsynth>|new", "Open a project, or a new one, in the desktop application"},
         {"stop <id> | stop all", "Stop a simulation, or every running one"},
@@ -109,6 +121,17 @@ public class CliShell {
          */
         default String readAnswer(String prompt) throws IOException {
             return readLine(prompt);
+        }
+
+        /**
+         * Asks for a password: a terminal hides what is typed.
+         *
+         * @param prompt the question
+         * @return the answer, or null at the end of the input
+         * @throws IOException if the input cannot be read
+         */
+        default String readSecret(String prompt) throws IOException {
+            return readAnswer(prompt);
         }
     }
 
@@ -257,6 +280,7 @@ public class CliShell {
             switch (command) {
                 case "start" -> start(args);
                 case "see" -> see(args);
+                case "replay" -> replay(args);
                 case "edit" -> edit(args);
                 case "stop" -> stop(args);
                 case "tick" -> tick(args);
@@ -303,6 +327,81 @@ public class CliShell {
         for (StartProblem problem : started.connectorProblems()) {
             printWarning(ProjectSummary.describe(problem));
         }
+    }
+
+    /**
+     * {@code replay <file.gsrec> [options]} starts a replay, asking for the passwords not saved in
+     * the recording; {@code replay} shows its progress and {@code replay stop} stops it.
+     */
+    private void replay(List<String> args) throws IOException {
+        if (args.isEmpty() || args.size() == 1 && "status".equalsIgnoreCase(args.get(0))) {
+            printReplay(manager.replayStatus());
+            return;
+        }
+        if (args.size() == 1 && "stop".equalsIgnoreCase(args.get(0))) {
+            ReplayStatus stopped = manager.stopReplay();
+            printReplay(stopped);
+            return;
+        }
+        ReplayArgs parsed = ReplayArgs.parse(args, workingDir, userHome);
+        ReplayRequest request = parsed.request();
+        Map<String, Map<String, Object>> outputs = new HashMap<>();
+        while (true) {
+            try {
+                ReplayStatus started = manager.startReplay(parsed.file(), request);
+                out.println(theme.paint("Replay started", CliTheme.SUCCESS) + String.format(" '%s': messages #%d to #%d, %s%s",
+                    parsed.file().getFileName(), started.fromN(), started.toN(), speedText(request.speed()),
+                    passesText(started.passes())));
+                out.println("    Output folder: " + started.outputDir());
+                out.println("    Type 'replay' to see the progress, 'replay stop' to stop it.");
+                return;
+            } catch (IReplayEngine.MissingPasswordException e) {
+                String password = in.readSecret("Password of output '" + e.outputName() + "' (" + e.field() + "): ");
+                if (password == null || password.isEmpty()) {
+                    printError("Replay not started: " + e.getMessage());
+                    return;
+                }
+                outputs.computeIfAbsent(e.outputId(), id -> new HashMap<>()).put(e.field(), password);
+                request = new ReplayRequest(request.fromN(), request.toN(), request.flowIds(), request.results(),
+                    request.speed(), request.passes(), outputs);
+            }
+        }
+    }
+
+    private void printReplay(ReplayStatus status) {
+        if ("idle".equals(status.state())) {
+            out.println("No replay in this session. " + ReplayArgs.USAGE);
+            return;
+        }
+        AttributedStyle style = switch (status.state()) {
+            case "running", "starting" -> CliTheme.SUCCESS;
+            case "error" -> CliTheme.ERROR;
+            default -> CliTheme.ACCENT;
+        };
+        String pass = status.passes() == null ? "pass " + status.pass() + " (until stopped)"
+            : "pass " + status.pass() + " of " + status.passes();
+        out.println(theme.paint("Replay " + status.state(), style) + String.format(
+            ": %s, message #%d (#%d to #%d), %d sent, ", pass, status.currentN(), status.fromN(), status.toN(), status.sent())
+            + theme.paint(status.failed() + " failed", status.failed() > 0 ? CliTheme.ERROR : CliTheme.PLAIN)
+            + (status.isActive() ? ", " + CliFormat.rate(status.perSecond()) + " msg/s" : ""));
+        out.println("    Output folder: " + status.outputDir());
+        if (status.error() != null) {
+            out.println(theme.errorLine("    " + status.error()));
+        }
+    }
+
+    private static String speedText(ReplaySpeed speed) {
+        if (speed.rate() != null) {
+            return CliFormat.rate(speed.rate()) + " messages per second";
+        }
+        return speed.isMax() ? "as fast as possible" : "original pace x" + CliFormat.rate(speed.factor());
+    }
+
+    private static String passesText(Integer passes) {
+        if (passes == null) {
+            return ", until stopped";
+        }
+        return passes == 1 ? "" : ", " + passes + " times";
     }
 
     private void see(List<String> args) {
@@ -587,6 +686,9 @@ public class CliShell {
 
     private void exit() {
         manager.stopAll().forEach(this::printStopped);
+        if (manager.replayStatus().isActive()) {
+            printReplay(manager.stopReplay());
+        }
         out.println("Bye.");
     }
 

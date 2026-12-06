@@ -315,7 +315,7 @@ public class CliShellTest {
             CliShell.unknownCommand("lsit"));
         assertTrue(CliShell.unknownCommand("STRAT").contains("Did you mean 'start'?"));
         assertTrue(CliShell.unknownCommand("clera").contains("Did you mean 'clear'?"));
-        assertEquals("Unknown command 'deploy'. Type 'help' for the list of commands.", CliShell.unknownCommand("deploy"));
+        assertEquals("Unknown command 'compile'. Type 'help' for the list of commands.", CliShell.unknownCommand("compile"));
     }
 
     @Test
@@ -449,7 +449,7 @@ public class CliShellTest {
         assertFalse(output, output.contains("edit <file.gsynth>"));
         assertTrue(output, output.contains("Error: " + CliShell.EDIT_UNAVAILABLE));
         assertFalse(output, output.contains("Usage: edit"));
-        assertEquals(java.util.Set.of("start", "see", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"),
+        assertEquals(java.util.Set.of("start", "replay", "see", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"),
             CliShell.commands(false));
         assertFalse("edit is not suggested", CliShell.unknownCommand("edti", CliShell.commands(false)).contains("'edit'"));
         assertTrue(CliShell.unknownCommand("edti").contains("Did you mean 'edit'?"));

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gensynth.core.api.IRecorder;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.FolderAccess;
+import com.gensynth.core.flow.FlowFormats;
 import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
 import com.gensynth.core.recording.RecordedResult;
@@ -322,7 +323,8 @@ public class RecordingCommandHandler implements CommandHandler {
                 groups.addObject().put("id", group.id).put("name", group.name);
                 for (FlowRuntime flow : group.flows) {
                     flows.addObject().put("id", flow.id).put("name", flow.name).put("groupId", group.id)
-                        .put("outputId", flow.outputId).put("format", flow.format);
+                        .put("outputId", flow.outputId).put("format", flow.format)
+                        .put("fileFormat", FlowFormats.fileFormat(flow.format, flow.template));
                 }
             }
             ArrayNode outputs = header.putArray("outputs");

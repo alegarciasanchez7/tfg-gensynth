@@ -537,6 +537,7 @@ public class StateCommandHandler implements CommandHandler {
         payload.put("recording", ctx.getServer().recordingCommandHandler.statusPayload());
         // The recording open in replay mode, so a reloaded UI goes back to it; null in the editor
         payload.put("replay", ctx.getServer().replayCommandHandler.openedPayload());
+        payload.put("replayStatus", ctx.getServer().replayCommandHandler.replayStatusPayload());
         payload.put("metrics", server.systemCommandHandler.buildMetricsPayload(null));
         payload.put("connectorCatalog", ctx.getConnectorCatalogService().listAvailableConnectors());
 

@@ -80,6 +80,18 @@ public class CliHighlighterTest {
     }
 
     @Test
+    public void replayColorsRecordingsAndItsSubcommands() throws Exception {
+        Files.writeString(workingDir.resolve("run.gsrec"), "x");
+
+        assertEquals(CliTheme.PRIMARY.bold(), styleAt("replay", 0));
+        assertEquals(CliTheme.SUCCESS, styleAt("replay run.gsrec", 7));
+        assertEquals(CliTheme.WARNING, styleAt("replay notes.txt", 7));
+        assertEquals(CliTheme.INFO, styleAt("replay docs", 7));
+        assertEquals(CliTheme.PLAIN, styleAt("replay ru", 7));
+        assertEquals(CliTheme.ACCENT, styleAt("replay stop", 7));
+    }
+
+    @Test
     public void stopIdsAreVioletWhenRunning() throws Exception {
         assertEquals(CliTheme.ERROR, styleAt("stop 1", 5));
         manager.start(workingDir.resolve("good.gsynth"));

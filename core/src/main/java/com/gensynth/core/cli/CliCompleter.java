@@ -1,7 +1,5 @@
 package com.gensynth.core.cli;
 
-import com.gensynth.core.recording.RecordingFormat;
-
 import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.connectors.runtime.ConnectorDescriptor;
 import com.gensynth.core.model.SimulationSnapshot;
@@ -98,6 +96,10 @@ public class CliCompleter implements Completer {
             candidates.add(new Candidate("fast", "fast", null, "as fast as possible", null, null, true));
             return;
         }
+        if (line.wordIndex() >= 2 && "replay".equals(command)) {
+            addReplayOption(line.words().get(line.wordIndex() - 1), candidates);
+            return;
+        }
         if (line.wordIndex() >= 2 && "start".equals(command)) {
             addStartOption(line.words().get(line.wordIndex() - 1), typed, candidates);
             return;
@@ -111,6 +113,10 @@ public class CliCompleter implements Completer {
                 addStoppedIds(candidates);
             }
             case "see" -> addPaths(typed, candidates, projects::isValidProject);
+            case "replay" -> {
+                addPaths(typed, candidates, entry -> RecordingFormat.hasExtension(String.valueOf(entry.getFileName())));
+                candidates.add(new Candidate("stop", "stop", null, "stop the replay", null, null, true));
+            }
             case "edit" -> {
                 addPaths(typed, candidates, projects::isValidProject);
                 candidates.add(new Candidate("new", "new", null, "a new project", null, null, true));
@@ -144,6 +150,24 @@ public class CliCompleter implements Completer {
         }
         candidates.add(new Candidate("--record", "--record", null, "record its messages to replay them", null, null, true));
         candidates.add(new Candidate("--record-results", "--record-results", null, "sent,failed,dropped", null, null, true));
+    }
+
+    /** After the recording of {@code replay}: its options, and the words some of them take. */
+    private static void addReplayOption(String previous, List<Candidate> candidates) {
+        String option = previous.toLowerCase(Locale.ROOT);
+        if ("--speed".equals(option)) {
+            candidates.add(new Candidate("max", "max", null, "as fast as possible", null, null, true));
+            return;
+        }
+        if ("--repeat".equals(option)) {
+            candidates.add(new Candidate("forever", "forever", null, "until replay stop", null, null, true));
+            return;
+        }
+        if (ReplayArgs.OPTIONS.contains(option)) {
+            // A number is typed by hand
+            return;
+        }
+        ReplayArgs.OPTIONS.forEach(name -> candidates.add(new Candidate(name, name, null, null, null, null, true)));
     }
 
     /** After {@code plugins add}, the JAR files; after {@code plugins remove}, the imported plugins. */

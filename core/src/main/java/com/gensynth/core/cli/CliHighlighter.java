@@ -2,6 +2,7 @@ package com.gensynth.core.cli;
 
 import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.model.SimulationSnapshot;
+import com.gensynth.core.recording.RecordingFormat;
 import org.jline.reader.Highlighter;
 import org.jline.reader.LineReader;
 import org.jline.utils.AttributedString;
@@ -100,6 +101,7 @@ class CliHighlighter implements Highlighter {
         return switch (command) {
             case "start" -> startStyle(argument);
             case "see" -> pathStyle(argument);
+            case "replay" -> replayStyle(argument);
             case "edit" -> "new".equalsIgnoreCase(argument) ? CliTheme.ACCENT : pathStyle(argument);
             case "stop", "tick" -> idStyle(argument, true, true);
             case "metrics" -> idStyle(argument, true, false);
@@ -159,6 +161,26 @@ class CliHighlighter implements Highlighter {
 
     private AttributedStyle importedPluginStyle(String raw) {
         return PluginCommands.imported(manager, raw).isPresent() ? CliTheme.ACCENT : CliTheme.ERROR;
+    }
+
+    /** A recording in green, another file in yellow, a folder in blue; {@code stop} and {@code status} in magenta. */
+    private AttributedStyle replayStyle(String raw) {
+        if ("stop".equalsIgnoreCase(raw) || "status".equalsIgnoreCase(raw)) {
+            return CliTheme.ACCENT;
+        }
+        Path path;
+        try {
+            path = CliShell.resolvePath(raw, workingDir, userHome);
+        } catch (IllegalArgumentException e) {
+            return CliTheme.ERROR;
+        }
+        if (Files.isDirectory(path)) {
+            return CliTheme.INFO;
+        }
+        if (!Files.isRegularFile(path)) {
+            return null;
+        }
+        return RecordingFormat.hasExtension(String.valueOf(path.getFileName())) ? CliTheme.SUCCESS : CliTheme.WARNING;
     }
 
     /** A path, or the id of a stopped simulation to start again. */

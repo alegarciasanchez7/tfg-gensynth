@@ -247,4 +247,16 @@ public class ReplayModeTest {
         send("REQUEST_OPEN_PROJECT", "req-2", "{\"filePath\":\"" + json(folder.resolve("gone.gsrec")) + "\"}");
         assertEquals("LOAD_FAILED", reply("req-2").path("payload").path("code").asText());
     }
+
+    @Test
+    public void aReplayToAnOutputWhosePasswordWasNotSavedAsksForIt() throws Exception {
+        open(recording());
+
+        send("START_REPLAY", "no-password", "{\"speed\":\"max\"}");
+        JsonNode error = awaitReply("no-password").path("payload");
+        assertEquals("PASSWORD_REQUIRED", error.path("code").asText());
+        assertEquals("o1", error.path("details").path("outputId").asText());
+        assertTrue(error.path("message").asText().contains("broker"));
+        assertEquals("idle", server.replayEngine.status().state());
+    }
 }

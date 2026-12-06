@@ -141,6 +141,24 @@ final class TerminalInput implements CliShell.LineSource, CliShell.Screen, Close
     }
 
     /**
+     * Reads a password with the reader of the answers, showing {@code *} for each character.
+     *
+     * @param prompt the question
+     * @return the answer, or null at the end of the input
+     */
+    @Override
+    public String readSecret(String prompt) {
+        if (answerReader == null) {
+            answerReader = LineReaderBuilder.builder().terminal(terminal).appName("gensynth").build();
+        }
+        try {
+            return answerReader.readLine(prompt, '*');
+        } catch (UserInterruptException | EndOfFileException | IOError e) {
+            return null;
+        }
+    }
+
+    /**
      * Shows a block of lines in place, refreshed every second, until a key is pressed. Only a
      * carriage return, "cursor up" and "clear to end of line" are used, which every terminal
      * understands; each line is cut to the width of the terminal so it never wraps. While it is

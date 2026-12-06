@@ -74,8 +74,8 @@ public class CliCompleterTest {
 
     @Test
     public void firstWordCompletesCommands() {
-        assertEquals(Set.of("start", "see", "edit", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values(""));
-        assertEquals(Set.of("start", "see", "edit", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values("st"));
+        assertEquals(Set.of("start", "replay", "see", "edit", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values(""));
+        assertEquals(Set.of("start", "replay", "see", "edit", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values("st"));
     }
 
     @Test
@@ -135,7 +135,7 @@ public class CliCompleterTest {
         completer = new CliCompleter(manager, workingDir, temp.getRoot().toPath().resolve("home"), CliTheme.noColors(), new ProjectFileCheck(),
             CliShell.commands(false));
 
-        assertEquals(Set.of("start", "see", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values(""));
+        assertEquals(Set.of("start", "replay", "see", "stop", "tick", "metrics", "list", "output", "plugins", "clear", "help", "exit"), values(""));
         assertTrue(values("edit ").isEmpty());
         assertFalse(values("see ").isEmpty());
     }
@@ -180,5 +180,18 @@ public class CliCompleterTest {
         assertEquals(Set.of("all", "2"), values("stop "));
         Candidate id = complete("stop ").stream().filter(c -> c.value().equals("2")).findFirst().orElseThrow();
         assertEquals("two.gsynth", id.descr());
+    }
+
+    @Test
+    public void replayCompletesRecordingsStopAndItsOptions() throws Exception {
+        java.nio.file.Files.writeString(workingDir.resolve("run.gsrec"), "x");
+
+        Set<String> first = values("replay ");
+        assertTrue(first.toString(), first.contains("run.gsrec"));
+        assertTrue(first.contains("stop"));
+        assertEquals(Set.of("--speed", "--rate", "--from", "--to", "--repeat"), values("replay run.gsrec "));
+        assertEquals(Set.of("max"), values("replay run.gsrec --speed "));
+        assertEquals(Set.of("forever"), values("replay run.gsrec --repeat "));
+        assertTrue(values("replay run.gsrec --rate ").isEmpty());
     }
 }

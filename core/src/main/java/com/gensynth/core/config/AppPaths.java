@@ -39,6 +39,7 @@ public final class AppPaths {
     /** Folder name of the application on Windows and macOS, and of the generated files. */
     private static final String APP_FOLDER = "GenSynth";
     private static final String OUTPUT_DIR_PREFIX = "OUTPUT_FILES_";
+    private static final String REPLAY_DIR_PREFIX = "REPLAY_FILES_";
     private static final DateTimeFormatter SESSION_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy_MM_dd_HH_mm_ss");
 
     /** Resolved lazily and once by the JVM class initialization, which is thread-safe. */
@@ -212,7 +213,22 @@ public final class AppPaths {
      * @return absolute path of the session output folder (not created yet)
      */
     public static String newSessionOutputDir(Path base) {
+        return datedFolder(base, OUTPUT_DIR_PREFIX);
+    }
+
+    /**
+     * Builds the output folder of a replay inside the given folder, named after the current date
+     * and time, so its files are never mixed with those of a simulation.
+     *
+     * @param base folder that holds the session folders
+     * @return absolute path of the replay output folder (not created yet)
+     */
+    public static String newReplayOutputDir(Path base) {
+        return datedFolder(base, REPLAY_DIR_PREFIX);
+    }
+
+    private static String datedFolder(Path base, String prefix) {
         String timestamp = LocalDateTime.now(ZoneId.systemDefault()).format(SESSION_TIMESTAMP);
-        return base.resolve(OUTPUT_DIR_PREFIX + timestamp).toAbsolutePath().toString();
+        return base.resolve(prefix + timestamp).toAbsolutePath().toString();
     }
 }
