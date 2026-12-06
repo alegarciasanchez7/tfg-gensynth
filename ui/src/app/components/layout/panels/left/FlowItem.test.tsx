@@ -106,20 +106,19 @@ describe('FlowItem', () => {
     expect(row).toHaveTextContent('0 fails');
   });
 
-  it('selects the flow from the keyboard, but not when the key comes from its menu button', () => {
+  it('is a native button that selects the flow, with its menu outside it', () => {
     const onSelect = vi.fn();
     renderItem(undefined, onSelect);
-    const row = screen.getByTestId('flow-metrics').closest('[role="button"]') as HTMLElement;
-    expect(row).toHaveAttribute('tabindex', '0');
+    const row = screen.getByTestId('flow-metrics').closest('button') as HTMLElement;
+    expect(row).toHaveAttribute('type', 'button');
 
-    fireEvent.keyDown(row, { key: 'Enter' });
-    fireEvent.keyDown(row, { key: ' ' });
-    expect(onSelect).toHaveBeenCalledTimes(2);
+    fireEvent.click(row);
     expect(onSelect).toHaveBeenCalledWith('g1', 'f1');
 
-    fireEvent.keyDown(row, { key: 'a' });
-    fireEvent.keyDown(row.querySelector('button') as HTMLElement, { key: 'Enter' });
-    expect(onSelect).toHaveBeenCalledTimes(2);
+    const menuButton = screen.getByRole('button', { name: 'Actions for flow Sensor' });
+    expect(row).not.toContainElement(menuButton);
+    fireEvent.click(menuButton);
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it('shows chips for unscoped placeholders, resolved to the closest scope like the Core', () => {

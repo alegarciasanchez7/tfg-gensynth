@@ -169,7 +169,7 @@ export function CreateFlowDialog({
     try {
       // One after another so the flows keep the order of their names
       for (const name of names) {
-        created.push(await onCreateFlow(targetGroupId, {
+        created.push(await onCreateFlow(targetGroupId, { // NOSONAR: one after another on purpose, to keep the order
           name,
           technology: output.technology,
           // Legacy host/port/topic: the destination is part of the output's settings.

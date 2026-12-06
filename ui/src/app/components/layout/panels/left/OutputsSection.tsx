@@ -99,53 +99,54 @@ export function OutputsSection() {
           return (
             <div
               key={output.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => actions.selectOutput(output.id)}
-              onKeyDown={(event) => {
-                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-                event.preventDefault();
-                actions.selectOutput(output.id);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 border-l-2 cursor-pointer transition-all ${
+              className={`relative border-l-2 transition-all ${
                 selected ? 'bg-cyan-500/10 border-l-cyan-500' : 'border-l-transparent hover:bg-cyan-500/5'
               }`}
             >
-              <ConnectorTag pluginId={output.technology} selected={selected} />
-              <span className={`text-[11px] truncate ${selected ? 'text-[var(--c-tx1)]' : 'text-[var(--c-tx3)]'}`} style={MONO}>
-                {output.name}
-              </span>
-              {dirty && <span className="text-amber-400 font-bold text-xs" title="Unsaved changes">*</span>}
-              <span className="ml-auto text-[9px] text-[var(--c-tx4)] whitespace-nowrap flex items-center gap-1" style={MONO}>
-                {live && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-                {users.length} {users.length === 1 ? 'flow' : 'flows'}
-              </span>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Actions of output ${output.name}`}
-                    onClick={(event) => event.stopPropagation()}
-                    className="p-0.5 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-black/10 transition-colors"
-                  >
-                    <MoreVertical size={13} />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-36 bg-[var(--c-bg2)] border-[var(--c-br1)]">
-                  <DropdownMenuItem
-                    onClick={(event) => { event.stopPropagation(); actions.selectOutput(output.id); }}
-                    className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-500"
-                  >
-                    <Pencil size={12} className="mr-2" /> Edit output
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={(event) => { event.stopPropagation(); askDelete(output); }}
-                    className="text-xs text-red-500 focus:bg-red-500/10 focus:text-red-400"
-                  >
-                    <Trash2 size={12} className="mr-2" /> Delete output
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {/* Opens the output; its menu sits beside it, as a button cannot hold another */}
+              <button
+                type="button"
+                onClick={() => actions.selectOutput(output.id)}
+                className="w-full flex items-center gap-1.5 pl-3 pr-8 py-1.5 text-left text-[11px] font-normal cursor-pointer"
+              >
+                <ConnectorTag pluginId={output.technology} selected={selected} />
+                <span className={`text-[11px] truncate ${selected ? 'text-[var(--c-tx1)]' : 'text-[var(--c-tx3)]'}`} style={MONO}>
+                  {output.name}
+                </span>
+                {dirty && <span className="text-amber-400 font-bold text-xs" title="Unsaved changes">*</span>}
+                <span className="ml-auto text-[9px] text-[var(--c-tx4)] whitespace-nowrap flex items-center gap-1" style={MONO}>
+                  {live && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                  {users.length} {users.length === 1 ? 'flow' : 'flows'}
+                </span>
+              </button>
+              <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Actions of output ${output.name}`}
+                      onClick={(event) => event.stopPropagation()}
+                      className="p-0.5 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-black/10 transition-colors"
+                    >
+                      <MoreVertical size={13} />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-36 bg-[var(--c-bg2)] border-[var(--c-br1)]">
+                    <DropdownMenuItem
+                      onClick={(event) => { event.stopPropagation(); actions.selectOutput(output.id); }}
+                      className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-500"
+                    >
+                      <Pencil size={12} className="mr-2" /> Edit output
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(event) => { event.stopPropagation(); askDelete(output); }}
+                      className="text-xs text-red-500 focus:bg-red-500/10 focus:text-red-400"
+                    >
+                      <Trash2 size={12} className="mr-2" /> Delete output
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
           );
         })}

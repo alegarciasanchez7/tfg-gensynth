@@ -127,7 +127,7 @@ export function GroupItem({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            className={`flex items-center gap-1.5 px-2 py-2 cursor-pointer transition-all ${
+            className={`relative flex items-center gap-1.5 px-2 py-2 cursor-pointer transition-all ${
               selectedGroup
                 ? 'bg-cyan-500/10 border-l-2 border-l-cyan-500'
                 : 'hover:bg-cyan-500/5 border-l-2 border-l-transparent'
@@ -141,17 +141,11 @@ export function GroupItem({
               {group.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             </button>
 
-            <div
-              role="button"
-              tabIndex={0}
+            {/* Selects the group; its menu sits beside it, as a button cannot hold another */}
+            <button
+              type="button"
               onClick={() => onSelectGroup(group.id)}
-              onKeyDown={(e) => {
-                // Only the row itself: keys pressed on its menu button or menu items bubble up here too
-                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-                e.preventDefault();
-                onSelectGroup(group.id);
-              }}
-              className="flex-1 flex flex-col gap-0.5 text-left cursor-pointer"
+              className="flex-1 min-w-0 flex flex-col gap-0.5 pr-7 text-left text-xs font-normal cursor-pointer"
             >
               <div className="flex items-center gap-1.5">
                 {position !== undefined && (
@@ -190,99 +184,6 @@ export function GroupItem({
                   </span>
                 )}
                 {isDirty && <span className="text-amber-400 font-bold text-xs" title="Unsaved changes">*</span>}
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={`Actions for group ${group.name}`}
-                      className="ml-auto p-1 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-black/10 transition-colors"
-                    >
-                      <MoreVertical size={14} />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40 bg-[var(--c-bg2)] border-[var(--c-br1)]">
-                    <DropdownMenuItem
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUpdateGroupConfig(group.id, { enabled: !group.enabled }, group.name).catch(() => {
-                          // Already reported and rolled back by the action
-                        });
-                      }}
-                      className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
-                    >
-                      {group.enabled ? <Lock size={12} className="mr-2" /> : <Unlock size={12} className="mr-2" />}
-                      {group.enabled ? 'Lock group' : 'Unlock group'}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsCloneOpen(true);
-                      }}
-                      className="text-xs text-[var(--c-tx2)] focus:bg-violet-500/10 focus:text-violet-400"
-                    >
-                      <Copy size={12} className="mr-2" />
-                      Clone group
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsRepeaterOpen(true);
-                      }}
-                      className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
-                    >
-                      <Repeat size={12} className="mr-2" />
-                      Repeater
-                    </DropdownMenuItem>
-                    {onMove && (
-                      <>
-                        <DropdownMenuSeparator className="bg-[var(--c-br1)]" />
-                        <DropdownMenuItem
-                          disabled={isFirst}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onMove('up');
-                          }}
-                          className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
-                        >
-                          <ArrowUp size={12} className="mr-2" />
-                          Move up
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={isLast}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onMove('down');
-                          }}
-                          className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
-                        >
-                          <ArrowDown size={12} className="mr-2" />
-                          Move down
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                    <DropdownMenuSeparator className="bg-[var(--c-br1)]" />
-                    <DropdownMenuItem
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsDeleteConfirmOpen(true);
-                      }}
-                      className="text-xs text-red-500 focus:bg-red-500/10 focus:text-red-400"
-                    >
-                      <Trash2 size={12} className="mr-2" />
-                      Delete group
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                <CloneDialog
-                  isOpen={isCloneOpen}
-                  onOpenChange={setIsCloneOpen}
-                  onConfirm={(count, pattern) => onCloneGroup(group.id, count, pattern)}
-                  title="Clone Group"
-                  itemName={group.name}
-                  existingNames={groupNames}
-                />
               </div>
               <div className="flex items-center gap-2 pl-3">
                 <span className={`text-[10px] ${gCfg.color}`} style={{ fontFamily: 'JetBrains Mono, monospace' }}>
@@ -295,7 +196,101 @@ export function GroupItem({
                   <AlertCircle size={9} className="text-red-500" />
                 )}
               </div>
+            </button>
+            <div className="absolute right-2 top-1.5">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Actions for group ${group.name}`}
+                    className="p-1 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx2)] hover:bg-black/10 transition-colors"
+                  >
+                    <MoreVertical size={14} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40 bg-[var(--c-bg2)] border-[var(--c-br1)]">
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateGroupConfig(group.id, { enabled: !group.enabled }, group.name).catch(() => {
+                        // Already reported and rolled back by the action
+                      });
+                    }}
+                    className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
+                  >
+                    {group.enabled ? <Lock size={12} className="mr-2" /> : <Unlock size={12} className="mr-2" />}
+                    {group.enabled ? 'Lock group' : 'Unlock group'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsCloneOpen(true);
+                    }}
+                    className="text-xs text-[var(--c-tx2)] focus:bg-violet-500/10 focus:text-violet-400"
+                  >
+                    <Copy size={12} className="mr-2" />
+                    Clone group
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsRepeaterOpen(true);
+                    }}
+                    className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
+                  >
+                    <Repeat size={12} className="mr-2" />
+                    Repeater
+                  </DropdownMenuItem>
+                  {onMove && (
+                    <>
+                      <DropdownMenuSeparator className="bg-[var(--c-br1)]" />
+                      <DropdownMenuItem
+                        disabled={isFirst}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMove('up');
+                        }}
+                        className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
+                      >
+                        <ArrowUp size={12} className="mr-2" />
+                        Move up
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={isLast}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMove('down');
+                        }}
+                        className="text-xs text-[var(--c-tx2)] focus:bg-cyan-500/10 focus:text-cyan-400"
+                      >
+                        <ArrowDown size={12} className="mr-2" />
+                        Move down
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  <DropdownMenuSeparator className="bg-[var(--c-br1)]" />
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsDeleteConfirmOpen(true);
+                    }}
+                    className="text-xs text-red-500 focus:bg-red-500/10 focus:text-red-400"
+                  >
+                    <Trash2 size={12} className="mr-2" />
+                    Delete group
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
+            <CloneDialog
+              isOpen={isCloneOpen}
+              onOpenChange={setIsCloneOpen}
+              onConfirm={(count, pattern) => onCloneGroup(group.id, count, pattern)}
+              title="Clone Group"
+              itemName={group.name}
+              existingNames={groupNames}
+            />
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-48 bg-[var(--c-bg2)] border-[var(--c-br1)] text-[var(--c-tx2)]">

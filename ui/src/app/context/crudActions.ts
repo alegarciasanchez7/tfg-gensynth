@@ -15,14 +15,13 @@
 
 import type React from 'react';
 import bridge from '../core/bridge';
-import type { Variable } from '../types';
+import type { SharedOutput, Variable } from '../types';
 import type { AppAction } from './reducer';
 import { mapGroupFromCore } from './helpers/groupHelpers';
 import type { GroupState, FlowState, VariableState } from '../core/types';
 import type { OptimisticManager } from './optimisticManager';
 import { randomUUID } from '../core/randomId';
 import type { CreateFlowOptions, CreateVariableOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
-import type { SharedOutput } from '../types';
 
 // ─────────────────────────────────────────────────────────────
 // Helper Types
