@@ -31,7 +31,7 @@ describe('CreateOutputDialog', () => {
     const { onCreate, onCreated } = renderDialog();
     expect(screen.getByLabelText('Connector')).toHaveValue('file');
 
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' plant ' } });
+    fireEvent.change(screen.getByLabelText('Output name'), { target: { value: ' plant ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create output' }));
 
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'new', name: 'plant' })));
@@ -40,15 +40,15 @@ describe('CreateOutputDialog', () => {
 
   it('refuses a name another output has, ignoring case', () => {
     renderDialog();
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'READINGS' } });
+    fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'READINGS' } });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Another output has this name');
+    expect(screen.getByRole('alert')).toHaveTextContent('Another output is named "READINGS"');
     expect(screen.getByRole('button', { name: 'Create output' })).toBeDisabled();
   });
 
   it('needs the required settings of the chosen connector', () => {
     renderDialog();
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'queue' } });
+    fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'queue' } });
     fireEvent.change(screen.getByLabelText('Connector'), { target: { value: 'rabbitmq' } });
 
     expect(screen.getByRole('button', { name: 'Create output' })).toBeDisabled();

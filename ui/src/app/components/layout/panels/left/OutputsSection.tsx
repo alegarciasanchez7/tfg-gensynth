@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, MoreVertical, Pencil, Plus, Trash2 } from 'lucide-react';
+import { MoreVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../../../../context';
 import {
@@ -21,7 +21,7 @@ import { ConfirmDeleteDialog } from '../../../common/ConfirmDeleteDialog';
 import { CreateOutputDialog } from './CreateOutputDialog';
 import type { SharedOutput } from '../../../../types';
 import { commandErrorMessage } from '../../../../core/errorMessage';
-import { connectorTag, flowsOfOutput, flowsWithOwnConnector, type FlowOfGroup } from '../../../../core/sharedOutputs';
+import { connectorTag, flowsOfOutput, type FlowOfGroup } from '../../../../core/sharedOutputs';
 
 const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 
@@ -40,18 +40,15 @@ function ConnectorTag({ pluginId, selected }: Readonly<{ pluginId: string; selec
 }
 
 /**
- * OUTPUTS section of the left panel: every output of the project. The shared outputs first (a
- * click opens their workspace), then, folded, the own connector of each flow (a click opens the
- * flow).
+ * OUTPUTS section of the left panel: every output of the project, with its connector and how many
+ * flows send to it (several flows make it shared). A click opens its workspace.
  */
 export function OutputsSection() {
   const { state, actions } = useApp();
   const { outputs, groups, selection } = state;
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [ownOpen, setOwnOpen] = useState(false);
   const [toDelete, setToDelete] = useState<SharedOutput | null>(null);
   const [inUse, setInUse] = useState<{ output: SharedOutput; users: FlowOfGroup[] } | null>(null);
-  const own = flowsWithOwnConnector(groups, outputs);
 
   const askDelete = (output: SharedOutput) => {
     const users = flowsOfOutput(groups, output.id);
@@ -82,8 +79,8 @@ export function OutputsSection() {
         <button
           type="button"
           onClick={() => setIsCreateOpen(true)}
-          title="New shared output"
-          aria-label="New shared output"
+          title="New output"
+          aria-label="New output"
           className="p-1 rounded text-[var(--c-tx4)] hover:text-cyan-500 hover:bg-[var(--c-bg5)] transition-all"
         >
           <Plus size={13} />
@@ -91,9 +88,9 @@ export function OutputsSection() {
       </div>
 
       <div className="overflow-y-auto pb-2">
-        <div className="px-3 pb-1 text-[9px] text-[var(--c-tx5)] tracking-widest uppercase" style={MONO}>
-          Shared ({outputs.length})
-        </div>
+        {outputs.length === 0 && (
+          <div className="px-3 pb-1 text-[10px] text-[var(--c-tx4)]" style={MONO}>No outputs yet</div>
+        )}
         {outputs.map((output) => {
           const selected = selection.type === 'output' && selection.outputId === output.id;
           const users = flowsOfOutput(groups, output.id);
@@ -161,33 +158,6 @@ export function OutputsSection() {
           + add output
         </button>
 
-        <button
-          type="button"
-          onClick={() => setOwnOpen(!ownOpen)}
-          aria-expanded={ownOpen}
-          className="w-full flex items-center gap-1 px-3 pt-2 pb-1 text-[9px] text-[var(--c-tx5)] tracking-widest uppercase hover:text-[var(--c-tx3)]"
-          style={MONO}
-        >
-          <ChevronDown size={10} className={`transition-transform ${ownOpen ? '' : '-rotate-90'}`} />
-          Own connectors ({own.length})
-        </button>
-        {ownOpen && own.map(({ group, flow }) => {
-          const selected = selection.type === 'flow' && selection.flowId === flow.id;
-          return (
-            <button
-              type="button"
-              key={flow.id}
-              onClick={() => actions.selectFlow(group.id, flow.id)}
-              className={`w-full flex items-center gap-1.5 px-3 py-1 text-left border-l-2 transition-all ${
-                selected ? 'bg-violet-500/10 border-l-violet-500' : 'border-l-transparent hover:bg-violet-500/5'
-              }`}
-            >
-              <ConnectorTag pluginId={flow.technology} selected={false} />
-              <span className="text-[11px] text-[var(--c-tx3)] truncate" style={MONO}>{flow.name}</span>
-              <span className="ml-auto text-[9px] text-[var(--c-tx4)] truncate" style={MONO}>{group.name}</span>
-            </button>
-          );
-        })}
       </div>
 
       {isCreateOpen && (
@@ -218,7 +188,7 @@ export function OutputsSection() {
             </AlertDialogTitle>
             <AlertDialogDescription className="text-[var(--c-tx4)]">
               It is used by {inUse?.users.length} {inUse?.users.length === 1 ? 'flow' : 'flows'}. Point them to another
-              output or to their own connector first:
+              output first:
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="text-[11px] text-[var(--c-tx2)] flex flex-col gap-0.5 pl-2" style={MONO}>

@@ -86,7 +86,7 @@ public interface StateRepository {
      * @param targetFile Path where the state should be exported
      * @param groups List of groups to export
      * @param variables List of variables to export
-     * @param outputs Shared outputs to export
+     * @param outputs Outputs to export
      * @param settings Project settings to export
      * @throws StateRepositoryException if export fails
      */
@@ -94,7 +94,7 @@ public interface StateRepository {
                      List<SharedOutput> outputs, ProjectSettings settings) throws StateRepositoryException;
 
     /**
-     * Loads the shared outputs of the autosaved project.
+     * Loads the outputs of the autosaved project.
      *
      * @return the outputs, in their order; empty when none were saved
      * @throws StateRepositoryException if they cannot be read
@@ -104,7 +104,7 @@ public interface StateRepository {
     }
 
     /**
-     * Saves the shared outputs of the project.
+     * Saves the outputs of the project.
      *
      * @param outputs the outputs, in their order
      * @throws StateRepositoryException if they cannot be written

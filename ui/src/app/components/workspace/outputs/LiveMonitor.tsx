@@ -24,9 +24,9 @@ function messageText(message: MonitorMessage): string {
 }
 
 interface LiveMonitorProps {
-  /** What to watch: a shared output (every flow that sends to it) or one flow. */
+  /** What to watch: an output (every flow that sends to it) or one flow. */
   target: MonitorTarget;
-  /** The flows the filter offers (a shared output's flows); no filter with one or none. */
+  /** The flows the filter offers (an output's flows); no filter with one or none. */
   flows?: readonly { id: string; name: string }[];
   /** Messages per second sent to the target now. */
   rate?: number;

@@ -28,38 +28,34 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Built-in connector that writes the messages of a flow to a file
+ * Built-in connector that writes messages to a file
  * (a JSON array, an XML dataset, or one message per line for TXT and CSV).
  *
- * The file is written to {@code <outputDir>/<group>/<fileName>_<date>.<ext>}, where the date is
- * when the file is created ({@code 2026-11-30_21-05-12}), so every run writes a new file instead of
- * adding to the one of an earlier run (a second file created in the same second gets {@code _2},
+ * The file is written to {@code <outputDir>/<fileName>_<date>.<ext>}, where the date is when the
+ * file is created ({@code 2026-11-30_21-05-12}), so every run writes a new file instead of adding
+ * to the one of an earlier run (a second file created in the same second gets {@code _2},
  * {@code _3}...). By default the output directory is the folder of the current simulation session
- * and the file name is the flow name.
+ * and the file name is the name the session is opened with: the Core opens one session per
+ * output, named after the output, for all the flows that send to it.
  *
- * Two settings are not fields: the Core sets them when it opens the session. {@code format}
- * (json, xml, csv or txt) follows the flow's message format; {@value #SHARED_OUTPUT} is on for a
- * shared output, whose file goes straight into the output directory, without a group sub-folder,
- * since the flows that write it may be of any group (the Core keeps one session for all of them).
+ * {@code format} (json, xml, csv or txt) is not a field: the Core sets it from the message format
+ * of the flows when it opens the session.
  *
  * A file, named by its path without the date, can only be open in one session at a time: names
- * that sanitize to the same file ("Sensor 1" and "Sensor_1"), two flows with the same File name or
- * two groups mapped to the same folder would otherwise interleave their messages in one file by
- * mistake, so the second flow fails to start. A CSV file keeps the columns of its first line: a
- * message with another number of columns is not written.
+ * that sanitize to the same file ("Sensor 1" and "Sensor_1") or two outputs with the same File
+ * name would otherwise interleave their messages in one file by mistake, so the second one fails
+ * to start. A CSV file keeps the columns of its first line: a message with another number of
+ * columns is not written.
  */
 public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FileConnectorPlugin.class);
 
     private static final ConnectorInfo INFO = new ConnectorInfo(
-        "file", "File Output", "1.0.0", "Writes the messages of the flow to a local file.");
+        "file", "File Output", "1.0.0", "Writes the messages of its flows to a local file.");
 
     /** Key of the file format setting (json, xml, csv or txt). */
     public static final String FORMAT = "format";
-
-    /** Key of the setting the Core turns on for a shared output: no group sub-folder. */
-    public static final String SHARED_OUTPUT = "sharedOutput";
 
     private static final List<ConnectorField> FIELDS = List.of(
         // Set by the Core from the flow's message format, so it is not shown (see coreSetFields)
@@ -69,20 +65,17 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
                 ConnectorField.Option.of("xml", "XML dataset"),
                 ConnectorField.Option.of("csv", "CSV (one message per line)"))
             .label("File format"),
-        // Set by the Core for shared outputs, so it is not shown either
-        ConnectorField.bool(SHARED_OUTPUT).label("Shared output"),
         ConnectorField.text("outputDir")
             .label("Output directory")
             .placeholder("Session folder")
             .tooltip("Folder for the file. Leave empty to use the folder of the current simulation session "
-                + "(OUTPUT_FILES_<date>, inside the Output folder of Settings). A flow's own file goes in a "
-                + "sub-folder with the group name; a shared output's file does not."),
+                + "(OUTPUT_FILES_<date>, inside the Output folder of Settings)."),
         ConnectorField.text("fileName")
             .label("File name")
-            .placeholder("Flow name")
+            .placeholder("Output name")
             .tooltip("File name without extension. The date and time the file is created and the extension, "
                 + "which follows the Message Format, are added: Sensor_2026-11-30_21-05-12.json. "
-                + "Leave empty to use the name of the flow (or of the shared output).")
+                + "Leave empty to use the name of the output.")
     );
 
     /** Date added to the file names: when the file is created, valid in file names on every system. */
@@ -106,7 +99,7 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
 
     @Override
     public Set<String> coreSetFields() {
-        return Set.of(FORMAT, SHARED_OUTPUT);
+        return Set.of(FORMAT);
     }
 
     @Override
@@ -129,11 +122,10 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     @Override
     public ConnectorSession connect(ConnectorConfig config, ConnectorContext context) throws IOException {
         String format = config.getString(FORMAT, "json");
-        boolean shared = config.getBoolean(SHARED_OUTPUT, false);
         String baseDir = config.getString("outputDir",
             context.outputDirectory() == null || context.outputDirectory().isBlank() ? "OUTPUT_FILES" : context.outputDirectory());
-        Path directory = shared ? Paths.get(baseDir) : Paths.get(baseDir).resolve(sanitize(context.groupName(), "group"));
-        String fileName = sanitize(config.getString("fileName", context.flowName()), "flow");
+        Path directory = Paths.get(baseDir);
+        String fileName = sanitize(config.getString("fileName", context.flowName()), "output");
         // The file as named by the settings, without the date: two sessions naming the same one collide
         Path named = directory.resolve(fileName + extension(format)).toAbsolutePath().normalize();
 
@@ -169,13 +161,13 @@ public class FileConnectorPlugin implements ConnectorPlugin, CoreSetFields {
     }
 
     /**
-     * Error raised when a flow targets a file that another running flow already writes.
+     * Error raised when an output targets a file that another running output already writes.
      *
      * @param file the absolute path of the file
      * @return the user-facing message
      */
     public static String fileInUseMessage(Path file) {
-        return "File \"" + file + "\" is already used by another flow; give this flow a different name or File name";
+        return "File \"" + file + "\" is already used by another output; give this output a different name or File name";
     }
 
     /**

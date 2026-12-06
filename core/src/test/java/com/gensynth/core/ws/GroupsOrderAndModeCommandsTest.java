@@ -164,7 +164,7 @@ public class GroupsOrderAndModeCommandsTest {
     public void sequentialGroupsWriteEveryTickGroupByGroupEndToEnd() throws Exception {
         java.nio.file.Path outputDir = java.nio.file.Files.createTempDirectory("gensynth-groups-mode-");
         String output = outputDir.toString().replace("\\", "\\\\");
-        // Both flows send to one shared output, so their lines end in one file
+        // Both flows send to one output, so their lines end in one file
         String flow = "{\"id\": \"%s\", \"name\": \"%s\", \"technology\": \"file\", \"template\": \"%s\", "
             + "\"format\": \"plain\", \"outputId\": \"o\"}";
         server.stateCommandHandler.importProject(MAPPER.readTree("""

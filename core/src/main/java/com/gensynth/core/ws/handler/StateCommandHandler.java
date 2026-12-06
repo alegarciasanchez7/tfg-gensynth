@@ -230,6 +230,8 @@ public class StateCommandHandler implements CommandHandler {
             for (SharedOutput output : newOutputs) {
                 ctx.getOutputsById().put(output.getId(), output);
             }
+            // Flows of projects saved before outputs existed get one of their own
+            server.outputCommandHandler.giveOutputsToFlowsWithout();
             logDuplicateNames(ctx.getGroupsById().values());
 
             ctx.setSystemRunning(false);
@@ -255,8 +257,8 @@ public class StateCommandHandler implements CommandHandler {
     }
 
     /**
-     * @return the shared outputs of an imported project ({@code outputs} array; none when it is
-     *         missing, as in projects saved before shared outputs existed). An output that cannot be
+     * @return the outputs of an imported project ({@code outputs} array; none when it is
+     *         missing, as in projects saved before outputs existed). An output that cannot be
      *         read is skipped with a warning: its flows then report that it does not exist.
      */
     private static List<SharedOutput> readOutputs(JsonNode outputsNode, ObjectMapper objectMapper) {
@@ -268,7 +270,7 @@ public class StateCommandHandler implements CommandHandler {
                     Map<String, Object> outputMap = objectMapper.convertValue(outputNode, Map.class);
                     outputs.add(SharedOutput.fromPayload(outputMap));
                 } catch (IllegalArgumentException e) {
-                    logger.warn("Skipping a shared output that cannot be read: {}", e.getMessage());
+                    logger.warn("Skipping an output that cannot be read: {}", e.getMessage());
                 }
             }
         }
@@ -446,6 +448,10 @@ public class StateCommandHandler implements CommandHandler {
                 } else {
                     for (GroupDefinition definition : persistedGroups) {
                         ctx.getGroupsById().put(definition.getGroupId(), GroupRuntime.fromDefinition(definition));
+                    }
+                    // Flows saved before outputs existed get one of their own
+                    if (server.outputCommandHandler.giveOutputsToFlowsWithout()) {
+                        persistState();
                     }
                     logDuplicateNames(ctx.getGroupsById().values());
                 }

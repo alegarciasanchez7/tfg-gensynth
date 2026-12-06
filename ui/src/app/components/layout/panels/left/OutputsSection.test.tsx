@@ -31,7 +31,7 @@ describe('OutputsSection', () => {
         outputs: [readings, queue],
         groups: [
           group('g1', 'Plant A', [flow('f1', 'Temperature', 'o1'), flow('f2', 'Humidity', 'o1')]),
-          group('g2', 'Plant B', [flow('f3', 'Flow rate')]),
+          group('g2', 'Plant B', [flow('f3', 'Flow rate', 'o3')]),
         ],
         selection: { type: 'output', outputId: 'o1' },
         latestConnectors: [],
@@ -42,10 +42,9 @@ describe('OutputsSection', () => {
   });
   afterEach(cleanup);
 
-  it('lists the shared outputs with their connector, flows and unsaved mark, and opens one', () => {
+  it('lists every output with its connector, flows and unsaved mark, and opens one', () => {
     render(<OutputsSection />);
 
-    expect(screen.getByText('Shared (2)')).toBeInTheDocument();
     const row = screen.getByText('readings').closest('[role="button"]') as HTMLElement;
     expect(within(row).getByText('FILE')).toBeInTheDocument();
     expect(within(row).getByText('2 flows')).toBeInTheDocument();
@@ -57,14 +56,12 @@ describe('OutputsSection', () => {
     expect(actions.selectOutput).toHaveBeenCalledWith('o2');
   });
 
-  it('lists the own connector of every other flow when unfolded, and opens its flow', () => {
+  it('says when there are no outputs yet', () => {
+    mockUseApp.mockReturnValue({ ...mockUseApp(), state: { ...mockUseApp().state, outputs: [] } });
     render(<OutputsSection />);
-    expect(screen.queryByText('Flow rate')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Own connectors \(1\)/ }));
-    fireEvent.click(screen.getByText('Flow rate'));
-
-    expect(actions.selectFlow).toHaveBeenCalledWith('g2', 'f3');
+    expect(screen.getByText('No outputs yet')).toBeInTheDocument();
+    expect(screen.queryByText(/flows?$/)).not.toBeInTheDocument();
   });
 
   it('refuses to delete an output in use and names its flows', async () => {

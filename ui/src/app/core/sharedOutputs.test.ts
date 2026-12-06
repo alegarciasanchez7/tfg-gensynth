@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Flow, Group } from '../types';
-import { connectorTag, flowsOfOutput, flowsWithOwnConnector, formatBytes, mixedOutputFormats } from './sharedOutputs';
+import { connectorTag, flowsOfOutput, formatBytes, mixedOutputFormats } from './sharedOutputs';
 
 const flow = (id: string, outputId: string | null, template = '{"v": 1}', format: Flow['format'] = 'json', enabled = true): Flow => ({
   id, name: id, technology: 'file', connectionStatus: 'disconnected', throughput: '0 msg/s', latency: 0, hasError: false,
@@ -14,11 +14,8 @@ const group = (id: string, flows: Flow[]): Group => ({
 describe('sharedOutputs', () => {
   const groups = [group('A', [flow('a1', 'o1'), flow('a2', null)]), group('B', [flow('b1', 'o1'), flow('b2', 'gone')])];
 
-  it('finds the flows of an output across groups, and the flows with their own connector', () => {
+  it('finds the flows of an output across groups', () => {
     expect(flowsOfOutput(groups, 'o1').map(({ group: g, flow: f }) => `${g.name}/${f.id}`)).toEqual(['A/a1', 'B/b1']);
-    // A flow whose output does not exist sends with its own connector
-    expect(flowsWithOwnConnector(groups, [{ id: 'o1', name: 'o', technology: 'file', connectorConfig: {} }]).map(({ flow: f }) => f.id))
-      .toEqual(['a2', 'b2']);
   });
 
   it('reports different Message Formats among the enabled flows of an output only', () => {

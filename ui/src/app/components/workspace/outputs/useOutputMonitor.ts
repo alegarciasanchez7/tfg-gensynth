@@ -33,7 +33,7 @@ export function monitorTime(time: number): string {
 const EMPTY: OutputMonitorState = { messages: [], file: null };
 
 /**
- * Watches what GenSynth sends to a shared output or a flow: subscribes to the Core's live
+ * Watches what GenSynth sends to an output or a flow: subscribes to the Core's live
  * monitor while mounted (and again after a reconnection) and unsubscribes when it unmounts.
  * Key the component by the target, so another target starts with an empty monitor.
  */

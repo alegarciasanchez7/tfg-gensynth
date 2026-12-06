@@ -54,7 +54,7 @@ public class BridgeContext {
     }
 
     /**
-     * @return the open connector sessions of the shared outputs
+     * @return the open connector sessions of the outputs
      */
     public SharedSessionRegistry getSharedSessions() {
         return server.sharedSessions;

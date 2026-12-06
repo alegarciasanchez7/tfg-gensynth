@@ -230,7 +230,7 @@ function revertOutput(outputs: SharedOutput[], savedOutputs: SharedOutput[], out
     : outputs.filter((output) => output.id !== outputId);
 }
 
-/** DISCARD_ITEM_CHANGES: reverts one group, flow, variable or shared output to the saved baseline. */
+/** DISCARD_ITEM_CHANGES: reverts one group, flow, variable or output to the saved baseline. */
 function discardItemChangesState(state: AppState, payload: ActionPayload<'DISCARD_ITEM_CHANGES'>): AppState {
   if (!state.savedState) return state;
 

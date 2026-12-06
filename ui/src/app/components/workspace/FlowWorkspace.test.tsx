@@ -24,18 +24,13 @@ describe('FlowWorkspace', () => {
   const mockActions = {
     updateFlowConfig: vi.fn(),
     setFormatTemplate: vi.fn(),
-    setFlowConnectorSelection: vi.fn(),
-    setFlowConnectorConfig: vi.fn(),
     deleteFlow: vi.fn(),
   };
 
   const mockState = {
     variables: [],
     connectorCatalog: [],
-    connectorHealthSummary: [],
-    flowConnectorSelections: {},
-    flowConnectorConfigs: {},
-    outputs: [],
+    outputs: [{ id: 'o1', name: 'Test Flow', technology: 'file', connectorConfig: {} }],
     groups: [],
     latestConnectors: [],
     formatTemplates: {},
@@ -72,6 +67,7 @@ describe('FlowWorkspace', () => {
     template: 'CUSTOM_FLOW_TEMPLATE_FROM_OBJECT',
     latency: 0,
     enabled: true,
+    outputId: 'o1',
   };
 
   beforeEach(() => {

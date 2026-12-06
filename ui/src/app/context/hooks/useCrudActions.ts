@@ -616,7 +616,7 @@ export function useCrudActions({
   }, [crudContext, state.variables, reportCommandError, dispatch, optimisticManager]);
 
   /**
-   * Shared outputs: shown at once and rolled back when the Core refuses the change. The Core
+   * Outputs: shown at once and rolled back when the Core refuses the change. The Core
    * broadcasts the whole list (OUTPUTS_UPDATE), so no operation needs to be tracked.
    */
   const changeOutputs = useCallback(async (

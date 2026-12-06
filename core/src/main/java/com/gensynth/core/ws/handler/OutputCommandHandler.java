@@ -11,18 +11,22 @@ import com.gensynth.core.ws.runtime.GroupRuntime;
 import org.java_websocket.WebSocket;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.gensynth.core.ws.BridgeProtocol.INVALID_PAYLOAD;
 import static com.gensynth.core.ws.BridgeProtocol.NOT_FOUND;
 
 /**
- * Handles the shared outputs of the project (CREATE_OUTPUT, UPDATE_OUTPUT, DELETE_OUTPUT): a
- * connector set up once that flows of any group can send to. Every change is saved and broadcast
- * as OUTPUTS_UPDATE; connection settings apply the next time the flows that use it start.
+ * Handles the outputs of the project (CREATE_OUTPUT, UPDATE_OUTPUT, DELETE_OUTPUT): a connector
+ * set up once that every flow sends through. Several flows, of any group, may send to one output,
+ * which they then share. Every change is saved and broadcast as OUTPUTS_UPDATE; connection
+ * settings apply the next time the flows that use it start.
  */
 public class OutputCommandHandler implements CommandHandler {
 
@@ -31,6 +35,11 @@ public class OutputCommandHandler implements CommandHandler {
     private static final String TECHNOLOGY = "technology";
     private static final String CONNECTOR_CONFIG = "connectorConfig";
     private static final String SOURCE_OUTPUTS = "OUTPUTS";
+    private static final String FILE_TECHNOLOGY = "file";
+    private static final String FILE_NAME = "fileName";
+    private static final String OUTPUT_DIR = "outputDir";
+    /** Settings the Core sets when a session opens, never kept in an output. */
+    private static final Set<String> CORE_SET_FIELDS = Set.of("format", "sharedOutput");
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
     private final BridgeContext ctx;
@@ -49,7 +58,7 @@ public class OutputCommandHandler implements CommandHandler {
 
     /**
      * CREATE_OUTPUT {@code { name, technology, connectorConfig?, outputId?, clientRequestId? }}:
-     * adds a shared output. The name must be unique (trimmed, ignoring case) and the connector
+     * adds an output. The name must be unique (trimmed, ignoring case) and the connector
      * installed.
      *
      * @param conn      the connection
@@ -71,7 +80,7 @@ public class OutputCommandHandler implements CommandHandler {
                 id = UUID.randomUUID().toString();
             }
             if (ctx.getOutputsById().containsKey(id)) {
-                server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, "Shared output already exists: " + id, Map.of(OUTPUT_ID, id));
+                server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, "Output already exists: " + id, Map.of(OUTPUT_ID, id));
                 return;
             }
             created = new SharedOutput(id, name, technology, config(payload.path(CONNECTOR_CONFIG)));
@@ -79,7 +88,7 @@ public class OutputCommandHandler implements CommandHandler {
             server.persistState();
             server.sendCreatedResponse(conn, commandId, clientRequestId, created.toPayload(), "output_created");
         }
-        server.logToBackend("info", SOURCE_OUTPUTS, "Created shared output '" + created.getName() + "'", commandId);
+        server.logToBackend("info", SOURCE_OUTPUTS, "Created output '" + created.getName() + "'", commandId);
         server.broadcastOutputsUpdate();
     }
 
@@ -115,6 +124,14 @@ public class OutputCommandHandler implements CommandHandler {
             }
             if (newTechnology != null) {
                 output.setTechnology(newTechnology);
+                // The flows show the connector they send through
+                for (GroupRuntime group : ctx.getGroupsById().values()) {
+                    for (FlowRuntime flow : group.flows) {
+                        if (outputId.equals(flow.outputId)) {
+                            flow.technology = newTechnology;
+                        }
+                    }
+                }
             }
             if (payload.hasNonNull(CONNECTOR_CONFIG) && payload.get(CONNECTOR_CONFIG).isObject()) {
                 output.setConnectorConfig(config(payload.get(CONNECTOR_CONFIG)));
@@ -123,12 +140,12 @@ public class OutputCommandHandler implements CommandHandler {
             name = output.getName();
         }
         server.sendAck(conn, commandId, "output_updated");
-        server.logToBackend("info", SOURCE_OUTPUTS, "Updated shared output '" + name + "'", commandId);
+        server.logToBackend("info", SOURCE_OUTPUTS, "Updated output '" + name + "'", commandId);
         server.broadcastOutputsUpdate();
     }
 
     /**
-     * DELETE_OUTPUT {@code { outputId }}: deletes a shared output that no flow uses. While flows
+     * DELETE_OUTPUT {@code { outputId }}: deletes an output that no flow uses. While flows
      * use it the answer is an error {@code OUTPUT_IN_USE} that lists them, and nothing changes.
      *
      * @param conn      the connection
@@ -158,12 +175,12 @@ public class OutputCommandHandler implements CommandHandler {
             name = output.getName();
         }
         server.sendAck(conn, commandId, "output_deleted");
-        server.logToBackend("info", SOURCE_OUTPUTS, "Deleted shared output '" + name + "'", commandId);
+        server.logToBackend("info", SOURCE_OUTPUTS, "Deleted output '" + name + "'", commandId);
         server.broadcastOutputsUpdate();
     }
 
     /**
-     * Error message of a shared output that cannot be deleted.
+     * Error message of an output that cannot be deleted.
      *
      * @param name  the output
      * @param flows how many flows use it
@@ -171,7 +188,76 @@ public class OutputCommandHandler implements CommandHandler {
      */
     public static String inUseMessage(String name, int flows) {
         return "Cannot delete '" + name + "': it is used by " + flows + (flows == 1 ? " flow" : " flows")
-            + ". Point them to another output or to their own connector first.";
+            + ". Point them to another output first.";
+    }
+
+    /**
+     * Gives every flow without an output an output of its own, with the flow's connector and
+     * settings: the flows of projects saved before outputs existed, which had their own
+     * connector, keep sending exactly where they did. Call with the state lock held.
+     *
+     * @return true when an output was created
+     */
+    public boolean giveOutputsToFlowsWithout() {
+        boolean created = false;
+        for (GroupRuntime group : ctx.getGroupsById().values()) {
+            for (FlowRuntime flow : group.flows) {
+                if (flow.outputId == null) {
+                    createOwnOutput(group, flow);
+                    created = true;
+                }
+            }
+        }
+        return created;
+    }
+
+    /**
+     * Creates an output with the flow's connector and settings and points the flow to it. The
+     * output is named after the flow ("Group - Flow" when another output has that name). A File
+     * Output file name that another output already writes in the same folder gets the group name
+     * in front, since the file no longer goes into a group sub-folder. Call with the state lock held.
+     *
+     * @param group the group of the flow
+     * @param flow  a flow without an output
+     * @return the new output
+     */
+    public SharedOutput createOwnOutput(GroupRuntime group, FlowRuntime flow) {
+        List<String> names = ctx.getOutputsById().values().stream().map(SharedOutput::getName).toList();
+        String name = flow.name;
+        if (UniqueNames.isTaken(names, name)) {
+            name = UniqueNames.makeUnique(group.name + " - " + flow.name, names);
+        }
+        Map<String, Object> config = new LinkedHashMap<>(flow.connectorConfig == null ? Map.of() : flow.connectorConfig);
+        config.keySet().removeAll(CORE_SET_FIELDS);
+        if (FILE_TECHNOLOGY.equalsIgnoreCase(flow.technology) && isFileTaken(config, name)) {
+            config.put(FILE_NAME, group.name + " - " + fileName(config, name));
+        }
+        SharedOutput output = new SharedOutput(UUID.randomUUID().toString(), name, flow.technology, config);
+        ctx.getOutputsById().put(output.getId(), output);
+        flow.outputId = output.getId();
+        flow.connectorConfig = new LinkedHashMap<>();
+        return output;
+    }
+
+    /** Whether another File Output output already writes a file of that name in that folder. */
+    private boolean isFileTaken(Map<String, Object> config, String outputName) {
+        Set<String> taken = new HashSet<>();
+        for (SharedOutput other : ctx.getOutputsById().values()) {
+            if (FILE_TECHNOLOGY.equalsIgnoreCase(other.getTechnology())) {
+                taken.add(fileKey(other.getConnectorConfig(), other.getName()));
+            }
+        }
+        return taken.contains(fileKey(config, outputName));
+    }
+
+    private static String fileKey(Map<String, Object> config, String outputName) {
+        return String.valueOf(config.getOrDefault(OUTPUT_DIR, "")).trim() + "|" + fileName(config, outputName).toLowerCase(Locale.ROOT);
+    }
+
+    /** The file name an output writes: its File name, or its own name when it is empty. */
+    private static String fileName(Map<String, Object> config, String outputName) {
+        Object fileName = config.get(FILE_NAME);
+        return fileName == null || String.valueOf(fileName).isBlank() ? outputName : String.valueOf(fileName).trim();
     }
 
     /** The flows that send to an output, as {@code { groupId, groupName, flowId, flowName }}. */
@@ -195,7 +281,7 @@ public class OutputCommandHandler implements CommandHandler {
     private SharedOutput find(WebSocket conn, String commandId, String outputId) {
         SharedOutput output = ctx.getOutputsById().get(outputId);
         if (output == null) {
-            ctx.getServer().sendError(conn, commandId, NOT_FOUND, "Shared output not found: " + outputId, Map.of(OUTPUT_ID, outputId));
+            ctx.getServer().sendError(conn, commandId, NOT_FOUND, "Output not found: " + outputId, Map.of(OUTPUT_ID, outputId));
         }
         return output;
     }
@@ -203,13 +289,13 @@ public class OutputCommandHandler implements CommandHandler {
     /** A name that is not blank and no other output has. */
     private boolean isValidName(WebSocket conn, String commandId, String clientRequestId, String outputId, String name) {
         if (name.isBlank()) {
-            ctx.getServer().sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, "Shared output name cannot be empty", Map.of(NAME, name));
+            ctx.getServer().sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, "Output name cannot be empty", Map.of(NAME, name));
             return false;
         }
         for (SharedOutput other : ctx.getOutputsById().values()) {
             if (!other.getId().equals(outputId) && UniqueNames.sameName(other.getName(), name)) {
                 ctx.getServer().sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD,
-                    "A shared output named \"" + name + "\" already exists", Map.of(NAME, name));
+                    "An output named \"" + name + "\" already exists", Map.of(NAME, name));
                 return false;
             }
         }

@@ -25,8 +25,8 @@ import static org.junit.Assert.fail;
 
 /**
  * Two File Output sessions must never write to the same file by mistake: the second one fails to
- * connect with a clear message until the first closes its session. A shared output's session
- * (one for all its flows, opened by the Core) writes its file without a group sub-folder.
+ * connect with a clear message until the first closes its session. The Core opens one session per
+ * output, named after the output, and the file goes straight into the output folder.
  */
 public class FileConnectorPluginTest {
 
@@ -55,9 +55,9 @@ public class FileConnectorPluginTest {
 
         IOException error = openExpectingFailure("Sensor_1", "Plant", null);
 
-        Path file = outputDir.resolve("Plant").resolve("Sensor_1_" + DATE + ".json").toAbsolutePath().normalize();
+        Path file = outputDir.resolve("Sensor_1_" + DATE + ".json").toAbsolutePath().normalize();
         assertEquals(FileConnectorPlugin.fileInUseMessage(file), error.getMessage());
-        assertEquals("File \"" + file + "\" is already used by another flow; give this flow a different name or File name",
+        assertEquals("File \"" + file + "\" is already used by another output; give this output a different name or File name",
                 error.getMessage());
     }
 
@@ -67,16 +67,17 @@ public class FileConnectorPluginTest {
 
         IOException error = openExpectingFailure("Pump", "Plant", "readings");
 
-        assertTrue(error.getMessage(), error.getMessage().contains("is already used by another flow"));
+        assertTrue(error.getMessage(), error.getMessage().contains("is already used by another output"));
     }
 
     @Test
-    public void groupsMappedToTheSameFolderAreRefused() throws IOException {
+    public void theGroupOfTheSessionDoesNotChangeTheFile() throws IOException {
         open("Sensor", "Plant A", null);
 
-        IOException error = openExpectingFailure("Sensor", "Plant_A", null);
+        IOException error = openExpectingFailure("Sensor", "Plant B", null);
 
-        assertTrue(error.getMessage(), error.getMessage().contains("is already used by another flow"));
+        assertTrue(error.getMessage(), error.getMessage().contains("is already used by another output"));
+        assertFalse("no group sub-folder", Files.exists(outputDir.resolve("Plant_A")));
     }
 
     @Test
@@ -95,30 +96,31 @@ public class FileConnectorPluginTest {
     public void differentNamesWriteToDifferentFiles() throws IOException {
         open("Sensor 1", "Plant", null);
         open("Sensor 2", "Plant", null);
-        open("Sensor 1", "Other", null);
+        open("Sensor 3", "Other", null);
 
         assertEquals(3, sessions.size());
     }
 
     @Test
     public void aFailedOpenDoesNotKeepTheFileTaken() throws IOException {
-        // A regular file where the group folder should be makes the open fail
-        Path blocker = Files.createFile(outputDir.resolve("Plant"));
+        // A regular file where the output folder should be makes the open fail
+        Path blocker = Files.createFile(outputDir.resolve("blocked"));
+        Path folder = blocker.resolve("files");
 
-        IOException first = openExpectingFailure("Sensor", "Plant", null);
-        IOException second = openExpectingFailure("Sensor", "Plant", null);
+        IOException first = expectFailure(() -> openIn(folder, "Sensor"));
+        IOException second = expectFailure(() -> openIn(folder, "Sensor"));
 
         assertNotEquals("the second attempt must fail for the same reason, not as a duplicate",
-                FileConnectorPlugin.fileInUseMessage(outputDir.resolve("Plant").resolve("Sensor_" + DATE + ".json")
+                FileConnectorPlugin.fileInUseMessage(folder.resolve("Sensor_" + DATE + ".json")
                         .toAbsolutePath().normalize()), second.getMessage());
         assertEquals(first.getClass(), second.getClass());
 
         Files.delete(blocker);
-        assertNotNull(open("Sensor", "Plant", null));
+        assertNotNull(openIn(folder, "Sensor"));
     }
 
     @Test
-    public void aSharedOutputWritesStraightIntoTheOutputFolder() throws Exception {
+    public void theFileGoesStraightIntoTheOutputFolder() throws Exception {
         ConnectorSession session = openShared("lecturas", "Plant A", "json");
         send(session, "{\"a\":1}");
         close(session);
@@ -143,7 +145,7 @@ public class FileConnectorPluginTest {
 
     @Test
     public void concurrentSendsToOneSessionKeepEveryMessageWhole() throws Exception {
-        // The Core shares one session between the flows of a shared output
+        // The Core shares one session between the flows of an output
         ConnectorSession session = openShared("all", "Plant", "json");
         int threads = 4;
         int messages = 200;
@@ -196,9 +198,8 @@ public class FileConnectorPluginTest {
         send(second, "{\"run\":2}");
         close(second);
 
-        Path folder = outputDir.resolve("Plant");
-        assertEquals("[\n{\"run\":1}\n]", read(folder.resolve("Sensor_" + DATE + ".json")));
-        assertEquals("[\n{\"run\":2}\n]", read(folder.resolve("Sensor_" + DATE + "_2.json")));
+        assertEquals("[\n{\"run\":1}\n]", read(outputDir.resolve("Sensor_" + DATE + ".json")));
+        assertEquals("[\n{\"run\":2}\n]", read(outputDir.resolve("Sensor_" + DATE + "_2.json")));
     }
 
     @Test
@@ -210,7 +211,7 @@ public class FileConnectorPluginTest {
         IOException error = expectFailure(() -> sessions.add(later.connect(config("readings"),
             new ConnectorContext("Pump", "Plant", null))));
 
-        Path file = outputDir.resolve("Plant").resolve("readings_" + DATE + ".json").toAbsolutePath().normalize();
+        Path file = outputDir.resolve("readings_" + DATE + ".json").toAbsolutePath().normalize();
         assertEquals(FileConnectorPlugin.fileInUseMessage(file), error.getMessage());
     }
 
@@ -227,14 +228,22 @@ public class FileConnectorPluginTest {
         return session;
     }
 
-    /** A session as the Core opens it for a shared output named after the output. */
+    /** A session as the Core opens it for an output: named after the output, in the flows' format. */
     private ConnectorSession openShared(String outputName, String groupName, String format) throws IOException {
         Map<String, Object> raw = new LinkedHashMap<>();
         raw.put("outputDir", outputDir.toString());
         raw.put(FileConnectorPlugin.FORMAT, format);
-        raw.put(FileConnectorPlugin.SHARED_OUTPUT, true);
         ConnectorSession session = plugin.connect(ConnectorConfig.resolve(plugin.fields(), raw),
             new ConnectorContext(outputName, groupName, null));
+        sessions.add(session);
+        return session;
+    }
+
+    /** A session writing in another folder. */
+    private ConnectorSession openIn(Path folder, String outputName) throws IOException {
+        ConnectorSession session = plugin.connect(
+            ConnectorConfig.resolve(plugin.fields(), Map.of("outputDir", folder.toString())),
+            new ConnectorContext(outputName, "Plant", null));
         sessions.add(session);
         return session;
     }

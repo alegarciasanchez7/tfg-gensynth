@@ -122,7 +122,7 @@ describe('fileStorage project format', () => {
   });
 });
 
-describe('fileStorage shared outputs', () => {
+describe('fileStorage outputs', () => {
   it('writes the outputs and reads them back with where each flow sends', async () => {
     const outputs = [{ id: 'o1', name: 'readings', technology: 'file', connectorConfig: { fileName: 'x' } }];
     const snapshot = createProjectSnapshot([], [], DEFAULT_PROJECT_SETTINGS, outputs);

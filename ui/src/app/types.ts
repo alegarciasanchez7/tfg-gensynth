@@ -289,8 +289,8 @@ export interface Flow {
   connectorConfig?: Record<string, unknown>;
   connectorVersion?: string;
   /**
-   * Shared output the flow sends to; missing or null: its own connector (technology and
-   * connectorConfig). Missing in projects or cores older than 0.6.2.
+   * Output the flow sends to (its connector and settings). Every flow has one; projects saved
+   * before 0.6.2 have none, and the Core gives each of those flows an output of its own.
    */
   outputId?: string | null;
   enabled: boolean;
@@ -337,7 +337,7 @@ export interface MonitorFileInfo {
   messages: number;
 }
 
-/** What the live monitor watches: a shared output, or one flow. */
+/** What the live monitor watches: an output, or one flow. */
 export type MonitorTarget = { outputId: string } | { flowId: string };
 
 /** Tick clock mode. Mirrors TickSettings.Mode in the Core. */
@@ -433,7 +433,7 @@ export interface Selection {
   groupId?: string;
   flowId?: string;
   variableId?: string;
-  /** Selected shared output (type 'output'). */
+  /** Selected output (type 'output'). */
   outputId?: string;
 }
 

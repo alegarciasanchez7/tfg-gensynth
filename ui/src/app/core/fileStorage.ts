@@ -29,7 +29,7 @@ export interface ProjectSnapshot {
   groups: Group[];
   variables: Variable[];
   settings: ProjectSettings;
-  /** Shared outputs; projects older than 0.6.2 have none. */
+  /** Outputs; projects older than 0.6.2 have none. */
   outputs: SharedOutput[];
 }
 
@@ -118,7 +118,7 @@ export function normalizeFlowFromSnapshot(flow: Partial<Flow>): Flow {
 }
 
 /**
- * The shared outputs of a project file; an entry without id, name or connector is left out
+ * The outputs of a project file; an entry without id, name or connector is left out
  * (its flows then show that their output does not exist).
  */
 export function normalizeOutputsFromSnapshot(outputs: unknown): SharedOutput[] {

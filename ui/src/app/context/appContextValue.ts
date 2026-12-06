@@ -100,7 +100,7 @@ export interface AppContextValue {
     updateVariable: (variableId: string, updates: Partial<Omit<Variable, 'id'>>) => Promise<void>;
     getVariables: () => Variable[];
 
-    // Shared outputs: CRUD
+    // Outputs: CRUD
     createOutput: (options: CreateOutputOptions) => Promise<SharedOutput>;
     updateOutput: (outputId: string, changes: OutputConfigUpdate) => Promise<void>;
     /** Refused by the Core (error code OUTPUT_IN_USE) while flows send to the output. */

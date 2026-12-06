@@ -19,7 +19,7 @@ interface WorkspaceProps {
   onClearSelection: () => void;
 }
 
-/** The shared output the selection points to, if it still exists. */
+/** The output the selection points to, if it still exists. */
 function selectedOutput(selection: Selection, outputs: readonly SharedOutput[]): SharedOutput | undefined {
   return selection.type === 'output' ? outputs.find((output) => output.id === selection.outputId) : undefined;
 }

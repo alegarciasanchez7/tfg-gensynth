@@ -28,8 +28,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Shared outputs: a connector set up once that flows of any group send to through one session,
- * the commands that manage them, the start checks and the live monitor of what they send.
+ * Outputs: a connector set up once that every flow sends through; the flows of one output, of any
+ * group, share one session. The commands that manage them, how flows of older projects get one,
+ * the start checks and the live monitor of what they send.
  */
 public class SharedOutputsTest {
 
@@ -76,7 +77,10 @@ public class SharedOutputsTest {
         return path.replace("\\", "\\\\");
     }
 
-    /** Two groups whose flows send to the shared output "lecturas" (File Output); a third flow uses its own file. */
+    /**
+     * Two groups whose flows send to the output "lecturas" (File Output); a third flow, saved as
+     * before outputs existed with a connector of its own, gets an output of its own when loaded.
+     */
     private void importPlant(String formatOfB) throws Exception {
         String flow = "{\"id\": \"%s\", \"name\": \"%s\", \"technology\": \"file\", \"template\": \"%s\", \"format\": \"%s\", \"outputId\": \"o1\"}";
         server.stateCommandHandler.importProject(MAPPER.readTree("""
@@ -130,19 +134,67 @@ public class SharedOutputsTest {
     }
 
     @Test
-    public void flowsPointToAnOutputOrBackToTheirOwnConnector() throws Exception {
+    public void everyFlowSendsToAnOutput() throws Exception {
         importPlant("json");
+        // The flow saved with a connector of its own got an output named after it, with its settings
+        com.gensynth.core.ws.runtime.FlowRuntime own = server.groupsById.get("g2").flows.get(1);
+        com.gensynth.core.model.SharedOutput ownOutput = server.outputsById.get(own.outputId);
+        assertEquals("Caudal", ownOutput.getName());
+        assertEquals(outputDir.toString(), ownOutput.getConnectorConfig().get("outputDir"));
 
         send("UPDATE_FLOW_CONFIG", "unknown", "{\"groupId\":\"g2\",\"flowId\":\"own\",\"outputId\":\"missing\"}");
         send("UPDATE_FLOW_CONFIG", "point", "{\"groupId\":\"g2\",\"flowId\":\"own\",\"outputId\":\"o1\"}");
-        String afterPoint = server.groupsById.get("g2").flows.get(1).outputId;
-        send("UPDATE_FLOW_CONFIG", "back", "{\"groupId\":\"g2\",\"flowId\":\"fb\",\"outputId\":null}");
-        send("CREATE_FLOW", "create", "{\"groupId\":\"g1\",\"name\":\"Nuevo\",\"technology\":\"file\",\"outputId\":\"o1\"}");
+        String afterPoint = own.outputId;
+        send("UPDATE_FLOW_CONFIG", "none", "{\"groupId\":\"g2\",\"flowId\":\"fb\",\"outputId\":null}");
+        send("UPDATE_FLOW_CONFIG", "connector", "{\"groupId\":\"g2\",\"flowId\":\"fb\",\"connectorConfig\":{\"fileName\":\"x\"}}");
+        send("CREATE_FLOW", "create", "{\"groupId\":\"g1\",\"name\":\"Nuevo\",\"outputId\":\"o1\"}");
+        send("CREATE_FLOW", "createOwn", "{\"groupId\":\"g1\",\"name\":\"Caudal\",\"technology\":\"file\",\"connectorConfig\":{\"fileName\":\"c\"}}");
 
         assertEquals("INVALID_PAYLOAD", reply("ERROR", "unknown").path("payload").path("code").asText());
         assertEquals("o1", afterPoint);
-        assertNull(server.groupsById.get("g2").flows.get(0).outputId);
+        assertEquals("A flow needs an output", reply("ERROR", "none").path("payload").path("message").asText());
+        assertEquals("INVALID_PAYLOAD", reply("ERROR", "connector").path("payload").path("code").asText());
+        assertEquals("o1", server.groupsById.get("g2").flows.get(0).outputId);
         assertEquals("o1", server.groupsById.get("g1").flows.get(1).outputId);
+        // Created with connector settings and no output: an output of its own ("Caudal" is taken)
+        com.gensynth.core.model.SharedOutput created = server.outputsById.get(server.groupsById.get("g1").flows.get(2).outputId);
+        assertEquals("Planta A - Caudal", created.getName());
+        assertEquals("c", created.getConnectorConfig().get("fileName"));
+    }
+
+    @Test
+    public void clonesSendToTheOutputOfTheOriginal() throws Exception {
+        importPlant("json");
+
+        send("CLONE_FLOW", "flow", "{\"groupId\":\"g1\",\"flowId\":\"fa\",\"count\":2}");
+        send("CLONE_GROUP", "group", "{\"groupId\":\"g2\",\"count\":1}");
+
+        assertTrue(server.groupsById.get("g1").flows.stream().allMatch(flow -> "o1".equals(flow.outputId)));
+        com.gensynth.core.ws.runtime.GroupRuntime clone = server.groupsById.values().stream()
+            .filter(group -> !List.of("g1", "g2").contains(group.id)).findFirst().orElseThrow();
+        List<com.gensynth.core.ws.runtime.FlowRuntime> original = server.groupsById.get("g2").flows;
+        for (int i = 0; i < original.size(); i++) {
+            assertEquals(original.get(i).outputId, clone.flows.get(i).outputId);
+        }
+        assertEquals("no output is created for a clone", 2, server.outputsById.size());
+    }
+
+    @Test
+    public void flowsOfOlderProjectsKeepWritingTheirOwnFiles() throws Exception {
+        // Before outputs, each group had its folder: the same flow name and File name in two groups
+        String flow = "{\"id\": \"%s\", \"name\": \"Sensor\", \"technology\": \"file\", \"template\": \"x\","
+            + " \"connectorConfig\": {\"fileName\": \"lecturas\"}}";
+        server.stateCommandHandler.importProject(MAPPER.readTree(
+            "{\"groups\": [{\"id\": \"g1\", \"name\": \"Planta A\", \"flows\": [" + flow.formatted("a") + "]},"
+                + " {\"id\": \"g2\", \"name\": \"Planta B\", \"flows\": [" + flow.formatted("b") + "]}], \"variables\": []}"), false);
+
+        com.gensynth.core.model.SharedOutput first = server.outputsById.get(server.groupsById.get("g1").flows.get(0).outputId);
+        com.gensynth.core.model.SharedOutput second = server.outputsById.get(server.groupsById.get("g2").flows.get(0).outputId);
+        assertEquals("Sensor", first.getName());
+        assertEquals("lecturas", first.getConnectorConfig().get("fileName"));
+        assertEquals("Planta B - Sensor", second.getName());
+        assertEquals("the files no longer go into group folders, so they must not collide",
+            "Planta B - lecturas", second.getConnectorConfig().get("fileName"));
     }
 
     @Test
@@ -170,8 +222,8 @@ public class SharedOutputsTest {
             presion |= message.has("p");
         }
         assertTrue("one JSON array with the messages of both groups", temperatura && presion);
-        assertTrue("the flow with its own connector writes its own file in its group folder",
-            Files.exists(TestFiles.dated(outputDir.resolve("Planta_B"), "Caudal", ".txt")));
+        assertTrue("the flow with an output of its own writes its own file, named after the output",
+            Files.exists(TestFiles.dated(outputDir, "Caudal", ".txt")));
     }
 
     @Test

@@ -8,7 +8,6 @@ import com.gensynth.plugin.api.ConnectorSession;
 import com.gensynth.core.model.FlowDefinition;
 import com.gensynth.core.model.SharedOutput;
 import com.gensynth.core.model.Variable;
-import com.gensynth.core.connectors.file.FileConnectorPlugin;
 import com.gensynth.core.ws.BridgeContext;
 import com.gensynth.core.ws.UiBridgeWebSocketServer;
 import com.gensynth.core.ws.runtime.FlowRuntime;
@@ -93,8 +92,15 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         UiBridgeWebSocketServer server = ctx.getServer();
         String groupId = server.requireTextField(conn, commandId, payload, GROUP_ID, INVALID_PAYLOAD, CREATE_FLOW);
         String name = server.requireTextField(conn, commandId, payload, "name", INVALID_PAYLOAD, CREATE_FLOW);
-        String technology = server.requireTextField(conn, commandId, payload, TECHNOLOGY, INVALID_PAYLOAD, CREATE_FLOW);
-        if (groupId == null || name == null || technology == null) {
+        if (groupId == null || name == null) {
+            return;
+        }
+        // A flow sends to an output; without one, it gets an output of its own from its connector settings
+        String outputId = payload.hasNonNull(OUTPUT_ID) && !payload.path(OUTPUT_ID).asText("").isBlank()
+            ? payload.path(OUTPUT_ID).asText() : null;
+        String technology = outputId != null ? payload.path(TECHNOLOGY).asText("")
+            : server.requireTextField(conn, commandId, payload, TECHNOLOGY, INVALID_PAYLOAD, CREATE_FLOW);
+        if (technology == null) {
             return;
         }
         // Legacy connection fields: the destination is now part of the connector configuration
@@ -104,11 +110,12 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         // Bulk creation (Repeater) asks the Core to rename a taken name instead of failing
         boolean autoRename = payload.path("autoRename").asBoolean(false);
 
-        if (ctx.getConnectorCatalogService().findLatestConnector(technology).isEmpty()) {
+        if (outputId == null && ctx.getConnectorCatalogService().findLatestConnector(technology).isEmpty()) {
             server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, "Connector not found for technology: " + technology, Map.of(TECHNOLOGY, technology));
             return;
         }
 
+        boolean outputCreated = false;
         synchronized (ctx.getStateLock()) {
             GroupRuntime group = ctx.getGroupsById().get(groupId);
             if (group == null) {
@@ -145,10 +152,14 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             String template = payload.path(TEMPLATE).asText("{\"eventId\":\"{{uuid}}\",\"timestamp\":\"{{ts}}\",\"source\":\"gen-synth\",\"value\":{{n}}}");
             String format = payload.path(FORMAT).asText(FlowFormats.JSON);
             Map<String, Object> connectorConfig = parseConnectorConfig(payload.path(CONNECTOR_CONFIG));
-            String outputId = payload.hasNonNull(OUTPUT_ID) ? payload.path(OUTPUT_ID).asText("") : null;
-            if (outputId != null && !outputId.isBlank() && !ctx.getOutputsById().containsKey(outputId)) {
-                server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, unknownOutputMessage(outputId), Map.of(OUTPUT_ID, outputId));
-                return;
+            if (outputId != null) {
+                SharedOutput output = ctx.getOutputsById().get(outputId);
+                if (output == null) {
+                    server.sendError(conn, commandId, clientRequestId, INVALID_PAYLOAD, unknownOutputMessage(outputId), Map.of(OUTPUT_ID, outputId));
+                    return;
+                }
+                technology = output.getTechnology();
+                connectorConfig = new LinkedHashMap<>();
             }
 
             group.flows.add(new FlowRuntime(
@@ -175,7 +186,11 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             if (flow != null) {
                 flow.everyTicks.set(everyTicks);
                 applyEventLoss(flow, payload);
-                flow.outputId = outputId == null || outputId.isBlank() ? null : outputId;
+                flow.outputId = outputId;
+                if (outputId == null) {
+                    server.outputCommandHandler.createOwnOutput(group, flow);
+                    outputCreated = true;
+                }
             }
             server.persistState();
 
@@ -185,6 +200,9 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         }
 
         server.logToBackend("info", SOURCE_FLOWS, "Created flow '" + name + "'", commandId);
+        if (outputCreated) {
+            server.broadcastOutputsUpdate();
+        }
         server.broadcastGroupsUpdate();
     }
 
@@ -243,16 +261,18 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
                 return;
             }
 
-            // Generation fields (everyTicks, event loss, template, format) apply on the next tick.
-            // Connection fields (technology, host, port, connectorConfig) apply when the group is restarted.
-            if (!applyName(conn, commandId, payload, group, flow) || !applyTechnology(conn, commandId, payload, flow)
-                || !applyOutput(conn, commandId, payload, flow)) {
+            // Generation fields (everyTicks, event loss, template, format) apply on the next tick;
+            // a new output when the group is restarted. The connector belongs to the output.
+            if (payload.hasNonNull(TECHNOLOGY) || payload.hasNonNull(CONNECTOR_CONFIG)) {
+                server.sendError(conn, commandId, INVALID_PAYLOAD,
+                    "The connector of a flow is set in its output: change the output (UPDATE_OUTPUT) or choose another one",
+                    Map.of(FLOW_ID, flowId));
+                return;
+            }
+            if (!applyName(conn, commandId, payload, group, flow) || !applyOutput(conn, commandId, payload, flow)) {
                 return;
             }
             applySendFields(flow, payload);
-            if (payload.hasNonNull(CONNECTOR_CONFIG) && payload.get(CONNECTOR_CONFIG).isObject()) {
-                flow.connectorConfig = parseConnectorConfig(payload.get(CONNECTOR_CONFIG));
-            }
 
             if (payload.hasNonNull("enabled")) {
                 boolean enabled = payload.path("enabled").asBoolean();
@@ -297,26 +317,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     /**
-     * Changes the flow's connector when the payload has a technology.
-     *
-     * @return false when there is no connector for it (the error is sent and nothing else changes)
-     */
-    private boolean applyTechnology(WebSocket conn, String commandId, JsonNode payload, FlowRuntime flow) {
-        if (!payload.hasNonNull(TECHNOLOGY)) {
-            return true;
-        }
-        String technology = payload.path(TECHNOLOGY).asText(flow.technology);
-        if (ctx.getConnectorCatalogService().findLatestConnector(technology).isEmpty()) {
-            ctx.getServer().sendError(conn, commandId, INVALID_PAYLOAD, "Connector not found for technology: " + technology, Map.of(TECHNOLOGY, technology));
-            return false;
-        }
-        flow.technology = technology;
-        return true;
-    }
-
-    /**
-     * Points the flow to a shared output, or back to its own connector with {@code outputId: null},
-     * when the payload has the key. Applies the next time the group starts.
+     * Points the flow to another output when the payload has the key. Applies the next time the group starts.
      *
      * @return false when the output does not exist (the error is sent and nothing else changes)
      */
@@ -325,17 +326,23 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             return true;
         }
         JsonNode node = payload.get(OUTPUT_ID);
-        String outputId = node.isNull() ? null : node.asText("");
-        if (outputId != null && !outputId.isBlank() && !ctx.getOutputsById().containsKey(outputId)) {
+        String outputId = node.isNull() ? "" : node.asText("");
+        if (outputId.isBlank()) {
+            ctx.getServer().sendError(conn, commandId, INVALID_PAYLOAD, "A flow needs an output", Map.of(FLOW_ID, flow.id));
+            return false;
+        }
+        SharedOutput output = ctx.getOutputsById().get(outputId);
+        if (output == null) {
             ctx.getServer().sendError(conn, commandId, INVALID_PAYLOAD, unknownOutputMessage(outputId), Map.of(OUTPUT_ID, outputId));
             return false;
         }
-        flow.outputId = outputId == null || outputId.isBlank() ? null : outputId;
+        flow.outputId = outputId;
+        flow.technology = output.getTechnology();
         return true;
     }
 
     private static String unknownOutputMessage(String outputId) {
-        return "Shared output not found: " + outputId;
+        return "Output not found: " + outputId;
     }
 
     /** Copies the connection target and the generation settings present in the payload. */
@@ -461,6 +468,11 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         }
         boolean resuming = "paused".equals(group.status);
 
+        // Every flow sends through an output: one still without (built before outputs existed) gets its own
+        if (group.flows.stream().anyMatch(flow -> flow.outputId == null)
+            && ctx.getServer().outputCommandHandler.giveOutputsToFlowsWithout()) {
+            ctx.getServer().broadcastOutputsUpdate();
+        }
         validateGroupForStart(group);
 
         ctx.getTemplateEngine().clearVariableCache();
@@ -559,7 +571,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     /**
-     * Checks the shared outputs the enabled flows of the group send to: the output must exist, and
+     * Checks the outputs the enabled flows of the group send to: the output must exist, and
      * the enabled flows of every group that write one file through it (File Output) need the same
      * Message Format, which sets the kind of file.
      *
@@ -567,13 +579,13 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
      */
     private void checkSharedOutputs(GroupRuntime group) {
         for (FlowRuntime flow : group.flows) {
+            // A flow still without an output gets one of its own when it starts
             if (!flow.enabled || flow.outputId == null) {
                 continue;
             }
             SharedOutput output = ctx.getOutputsById().get(flow.outputId);
             if (output == null) {
-                throw new IllegalStateException("Flow '" + flow.name + "' sends to a shared output that no longer exists; "
-                    + "choose another output or its own connector");
+                throw new IllegalStateException("Flow '" + flow.name + "' sends to an output that no longer exists; choose another one");
             }
             if (FILE_TECHNOLOGY.equalsIgnoreCase(output.getTechnology())) {
                 checkSameFileFormat(output);
@@ -581,7 +593,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         }
     }
 
-    /** The enabled flows of every group that use a File Output shared output need one file format. */
+    /** The enabled flows of every group that use a File Output output need one file format. */
     private void checkSameFileFormat(SharedOutput output) {
         Map<String, String> formatByFlow = new LinkedHashMap<>();
         for (GroupRuntime anyGroup : ctx.getGroupsById().values()) {
@@ -597,9 +609,9 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     /**
-     * Error raised when the flows of one File Output shared output use different Message Formats.
+     * Error raised when the flows of one File Output output use different Message Formats.
      *
-     * @param outputName   the shared output
+     * @param outputName   the output
      * @param formatByFlow the file format of each of its flows (json, xml, csv or txt)
      * @return the user-facing message
      */
@@ -611,7 +623,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
             }
             flows.append(entry.getKey()).append(": ").append(formatLabel(entry.getValue()));
         }
-        return "The flows of shared output '" + outputName + "' use different Message Formats (" + flows
+        return "The flows of output '" + outputName + "' use different Message Formats (" + flows
             + "). Use the same format in all of them.";
     }
 
@@ -773,67 +785,45 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     /**
-     * Connector settings a flow's session opens with: File Output writes the file in the flow's
-     * message format (.json, .xml, .csv or .txt), not in a setting of its own.
+     * Settings of a connector session: File Output also gets the file format of the flow (.json,
+     * .xml, .csv or .txt), which is not a setting of its own.
      */
-    static Map<String, Object> sessionConfig(FlowRuntime flow) {
-        return withFileFormat(flow.technology, flow.connectorConfig, flow, false);
-    }
-
-    /**
-     * Settings of a connector session: File Output also gets the file format of the flow and, for
-     * a shared output, the setting that leaves out the group sub-folder.
-     */
-    private static Map<String, Object> withFileFormat(String technology, Map<String, Object> connectorConfig,
-                                                      FlowRuntime flow, boolean shared) {
+    static Map<String, Object> withFileFormat(String technology, Map<String, Object> connectorConfig, FlowRuntime flow) {
         if (!FILE_TECHNOLOGY.equalsIgnoreCase(technology)) {
             return connectorConfig;
         }
         Map<String, Object> config = new LinkedHashMap<>(connectorConfig);
         config.put(FORMAT, FlowFormats.fileFormat(flow.format, flow.template));
-        if (shared) {
-            config.put(FileConnectorPlugin.SHARED_OUTPUT, true);
-        }
         return config;
     }
 
     /**
-     * Where a flow sends: its own connector, or the shared output it points to.
+     * Where a flow sends: the connector and settings of its output.
      *
      * @param technology plugin id of the connector
      * @param config     settings the session opens with
-     * @param output     the shared output, or null for the flow's own connector
+     * @param output     the output, or null when the flow has none (or it no longer exists)
      */
     public record ConnectorTarget(String technology, Map<String, Object> config, SharedOutput output) {
     }
 
     /**
      * @param flow a flow
-     * @return the connector the flow sends through; for a shared output that no longer exists,
-     *         its own connector
+     * @return the connector the flow sends through; without an output, the connector the flow
+     *         was created with and no settings
      */
     public ConnectorTarget connectorTarget(FlowRuntime flow) {
         SharedOutput output = flow.outputId == null ? null : ctx.getOutputsById().get(flow.outputId);
         if (output == null) {
-            return new ConnectorTarget(flow.technology, sessionConfig(flow), null);
+            return new ConnectorTarget(flow.technology, Map.of(), null);
         }
         return new ConnectorTarget(output.getTechnology(),
-            withFileFormat(output.getTechnology(), output.getConnectorConfig(), flow, true), output);
+            withFileFormat(output.getTechnology(), output.getConnectorConfig(), flow), output);
     }
 
     private boolean openFlowSession(GroupRuntime group, FlowRuntime flow) {
         try {
-            ConnectorSession session;
-            if (flow.outputId != null) {
-                session = openSharedSession(group, flow);
-            } else {
-                ConnectorContext context = new ConnectorContext(flow.name, group.name, ctx.getCurrentOutputDir());
-                // The session outlives this method: connectorByFlowId owns it and closeSession() closes it
-                @SuppressWarnings("java:S2095")
-                ConnectorSession own = ctx.getConnectorCatalogService()
-                    .openSession(flow.technology, sessionConfig(flow), context);
-                session = own;
-            }
+            ConnectorSession session = openOutputSession(group, flow);
             ctx.getConnectorByFlowId().put(flow.id, session);
 
             flow.connectionStatus = "connected";
@@ -849,14 +839,15 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
     }
 
     /**
-     * Joins the session of the flow's shared output, opening it if no other flow uses it yet. The
-     * file of a File Output shared output is named after the output and has no group sub-folder.
+     * Joins the session of the flow's output, opening it if no other flow uses it yet: the flows
+     * of one output share one session (one file, one connection). The file of a File Output output
+     * is named after the output.
      */
-    private ConnectorSession openSharedSession(GroupRuntime group, FlowRuntime flow) throws Exception {
+    private ConnectorSession openOutputSession(GroupRuntime group, FlowRuntime flow) throws Exception {
         ConnectorTarget target = connectorTarget(flow);
         SharedOutput output = target.output();
         if (output == null) {
-            throw new IllegalStateException("The shared output of this flow no longer exists");
+            throw new IllegalStateException("This flow has no output; choose one in the flow");
         }
         return ctx.getSharedSessions().acquire(output.getId(), () -> ctx.getConnectorCatalogService().openSession(
             target.technology(), target.config(),

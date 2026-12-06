@@ -24,7 +24,7 @@ export interface SavedStateSnapshot {
   groups: Group[];
   variables: Variable[];
   settings: ProjectSettings;
-  /** Shared outputs; missing in baselines taken before 0.6.2 (means none). */
+  /** Outputs; missing in baselines taken before 0.6.2 (means none). */
   outputs?: SharedOutput[];
 }
 
@@ -92,7 +92,7 @@ export interface AppState {
   variables: Variable[];
   /** Project-wide simulation settings (tick clock), saved with the project. */
   settings: ProjectSettings;
-  /** Shared outputs of the project: connectors that flows of any group can send to. */
+  /** Outputs of the project: connectors that flows of any group can send to. */
   outputs: SharedOutput[];
   /** Folder of the generated files on this computer; null until the Core reports it. */
   outputFolder: OutputFolderInfo | null;
@@ -208,7 +208,7 @@ export type AppAction =
         variables: Variable[];
         /** Project settings; the current ones are kept when omitted (e.g. older cores). */
         settings?: ProjectSettings;
-        /** Shared outputs; the current ones are kept when omitted (e.g. older cores). */
+        /** Outputs; the current ones are kept when omitted (e.g. older cores). */
         outputs?: SharedOutput[];
         /** Folder of the generated files; the current one is kept when omitted (e.g. older cores). */
         outputFolder?: OutputFolderInfo;

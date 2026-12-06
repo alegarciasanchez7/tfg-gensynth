@@ -188,7 +188,7 @@ describe('rootReducer', () => {
   });
 });
 
-describe('rootReducer shared outputs', () => {
+describe('rootReducer outputs', () => {
   const readings = { id: 'o1', name: 'readings', technology: 'file', connectorConfig: {} };
   const baseline = (): AppState => ({
     ...initialState,

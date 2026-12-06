@@ -25,7 +25,7 @@ import { bridge, CoreCommands } from './core/bridge';
 import type { Group, SharedOutput, Variable } from './types';
 import type { DiscardItemType } from './context/actions/discardActions';
 
-/** Name of the variable, group, flow or shared output whose changes the discard shortcut discards. */
+/** Name of the variable, group, flow or output whose changes the discard shortcut discards. */
 function findDiscardTargetName(
   target: { type: DiscardItemType; id: string },
   variables: readonly Variable[],
@@ -312,6 +312,7 @@ export default function App() {
           onReorderGroups={actions.reorderGroups}
           groupsRunSequentially={state.settings.groupsMode === 'sequential'}
           outputs={state.outputs}
+          onCreateOutput={actions.createOutput}
         />
 
         {/* Center: Dynamic Workspace */}

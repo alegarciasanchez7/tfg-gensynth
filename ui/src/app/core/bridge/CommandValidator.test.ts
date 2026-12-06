@@ -207,7 +207,7 @@ describe('validateCommand per command type', () => {
   });
 });
 
-describe('validateCommand shared outputs and live monitor', () => {
+describe('validateCommand outputs and live monitor', () => {
   it('accepts a flow output id or null, and rejects anything else', () => {
     expect(validateCommand('CREATE_FLOW', create({ outputId: 'o1' }))).toBeNull();
     expect(validateCommand('UPDATE_FLOW_CONFIG', update({ outputId: null }))).toBeNull();

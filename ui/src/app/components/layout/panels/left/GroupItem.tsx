@@ -99,7 +99,7 @@ export function GroupItem({
   isLast = false,
   position,
 }: Readonly<GroupItemProps>) {
-  const { state } = useApp();
+  const { state, actions } = useApp();
   const isDirty = state?.dirtyItems?.groupIds?.has(group.id) ?? false;
   // Normalised: an unknown status from the Core must not crash the whole panel
   const gCfg = groupStatusCfg[normalizeGroupStatus(group.status)];
@@ -319,6 +319,7 @@ export function GroupItem({
         onCreateFlow={onCreateFlow}
         onSelectFlow={onSelectFlow}
         outputs={state.outputs}
+        onCreateOutput={actions.createOutput}
       />
 
       <ConfirmDeleteDialog
@@ -362,6 +363,7 @@ export function GroupItem({
             onCreateFlow={onCreateFlow}
             onSelectFlow={onSelectFlow}
             outputs={state.outputs}
+            onCreateOutput={actions.createOutput}
           />
         </div>
       )}

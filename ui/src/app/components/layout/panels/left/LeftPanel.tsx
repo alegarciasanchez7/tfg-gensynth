@@ -18,7 +18,7 @@ import { GroupItem } from './GroupItem';
 import { CreateFlowDialog } from './CreateFlowDialog';
 import { OutputsSection } from './OutputsSection';
 import { commandErrorMessage } from '../../../../core/errorMessage';
-import type { CreateFlowHandler, FlowConfigUpdate, GroupConfigUpdate } from '../../../../context/crudTypes';
+import type { CreateFlowHandler, CreateOutputOptions, FlowConfigUpdate, GroupConfigUpdate } from '../../../../context/crudTypes';
 
 interface LeftPanelProps {
   groups: Group[];
@@ -41,8 +41,10 @@ interface LeftPanelProps {
   onReorderGroups?: (groupIds: string[]) => Promise<void>;
   /** Whether the groups send one after another (Settings → Simulation → Groups run). */
   groupsRunSequentially?: boolean;
-  /** Shared outputs a new flow may send to. */
+  /** Outputs a new flow may send to. */
   outputs?: SharedOutput[];
+  /** Creates the new output chosen in the Add flow dialog. */
+  onCreateOutput?: (options: CreateOutputOptions) => Promise<SharedOutput>;
 }
 
 export function LeftPanel({
@@ -65,6 +67,7 @@ export function LeftPanel({
   onReorderGroups,
   groupsRunSequentially = false,
   outputs = [],
+  onCreateOutput,
 }: Readonly<LeftPanelProps>) {
   const [width, setWidth] = useState(260);
   const [collapsed, setCollapsed] = useState(false);
@@ -305,6 +308,7 @@ export function LeftPanel({
         onCreateFlow={onCreateFlow}
         onSelectFlow={onSelectFlow}
         outputs={outputs}
+        onCreateOutput={onCreateOutput}
       />
 
 

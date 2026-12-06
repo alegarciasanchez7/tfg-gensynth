@@ -11,8 +11,8 @@ const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 
 /**
  * Live tab of the bottom panel: the template of a flow and the last messages GenSynth sent for it
- * (time, result and message), with pause and clear. A flow that sends to a shared output links
- * to the monitor of the whole output.
+ * (time, result and message), with pause and clear. It links to the monitor of the flow's output,
+ * which also shows what the other flows of the output send.
  */
 export function PreviewView({ running }: Readonly<PreviewViewProps>) {
   const { state, actions } = useApp();
@@ -57,7 +57,7 @@ export function PreviewView({ running }: Readonly<PreviewViewProps>) {
         {output && (
           <>
             <span className="text-[10px] text-cyan-600 dark:text-cyan-400 whitespace-nowrap" style={MONO}>
-              → {output.name} (shared output)
+              → {output.name}
             </span>
             <button
               type="button"

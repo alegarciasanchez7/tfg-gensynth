@@ -8,18 +8,12 @@ import { ConnectorConfigForm } from '../common/ConnectorConfigForm';
 import { ConfirmDeleteDialog } from '../common/ConfirmDeleteDialog';
 import { defaultConnectorConfig } from '../../core/connectorFields';
 import { commandErrorMessage } from '../../core/errorMessage';
-import { connectorName, flowFormatLabel, flowsOfOutput, mixedOutputFormats } from '../../core/sharedOutputs';
+import { connectorName, flowFormatLabel, flowsOfOutput, mixedOutputFormats, nameTaken } from '../../core/sharedOutputs';
 import { LiveMonitor } from './outputs/LiveMonitor';
 
 const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 const INPUT_CLASS =
   'bg-[var(--c-bg1)] border border-[var(--c-br1)] rounded px-2.5 py-1.5 text-[11px] text-[var(--c-tx1)] outline-none focus:border-cyan-500/50 transition-all w-full';
-
-/** Whether another output already has the name (trimmed, ignoring case), as the Core checks. */
-function nameTaken(outputs: readonly SharedOutput[], name: string, outputId: string): boolean {
-  const wanted = name.trim().toLowerCase();
-  return outputs.some((output) => output.id !== outputId && output.name.trim().toLowerCase() === wanted);
-}
 
 /** Why a name cannot be applied to the output, or null when it can. */
 function outputNameError(outputs: readonly SharedOutput[], name: string, outputId: string): string | null {
@@ -37,7 +31,7 @@ interface OutputWorkspaceProps {
 }
 
 /**
- * Workspace of a shared output: its name, connector and settings (Settings), the flows that send
+ * Workspace of an output: its name, connector and settings (Settings), the flows that send
  * to it, and what they send (Live).
  */
 export function OutputWorkspace({ output }: Readonly<OutputWorkspaceProps>) {
@@ -117,7 +111,7 @@ export function OutputWorkspace({ output }: Readonly<OutputWorkspaceProps>) {
             {isDirty && <span className="text-amber-400 font-bold text-xs" title="Unsaved changes">*</span>}
           </span>
           <span className="text-[9px] text-[var(--c-tx4)] tracking-widest uppercase" style={MONO}>
-            Shared output · {connectorName(state.connectorCatalog, output.technology)}
+            Output · {connectorName(state.connectorCatalog, output.technology)}
           </span>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
@@ -133,7 +127,7 @@ export function OutputWorkspace({ output }: Readonly<OutputWorkspaceProps>) {
           <button
             onClick={() => setIsDeleteOpen(true)}
             disabled={users.length > 0}
-            title={users.length > 0 ? 'Point its flows to another output or to their own connector first' : 'Delete this output'}
+            title={users.length > 0 ? 'Point its flows to another output first' : 'Delete this output'}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-red-500/40 bg-red-500/10 text-red-500 text-[10px] tracking-wider hover:bg-red-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             style={MONO}
           >
@@ -238,7 +232,7 @@ export function OutputWorkspace({ output }: Readonly<OutputWorkspaceProps>) {
               </span>
               {users.length === 0 ? (
                 <div className="rounded border border-dashed border-[var(--c-br2)] px-3 py-3 text-[10px] text-[var(--c-tx4)]" style={MONO}>
-                  No flow sends here yet. In a flow, choose Sends to → Shared output → {output.name}.
+                  No flow sends here yet. In a flow, choose Output → {output.name}.
                 </div>
               ) : (
                 <ul className="flex flex-col rounded border border-[var(--c-br1)] bg-[var(--c-bg1)] divide-y divide-[var(--c-br2)]">

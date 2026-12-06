@@ -32,14 +32,14 @@ export interface CreateFlowOptions {
   everyTicks?: number;
   /** Rename a name already used in the group instead of failing (Repeater). */
   autoRename?: boolean;
-  /** Shared output the flow sends to instead of its own connector. */
+  /** Output the flow sends to. Without it, the Core creates one named after the flow with technology and connectorConfig. */
   outputId?: string | null;
 }
 
-/** What a new shared output is created with. */
+/** What a new output is created with. */
 export type CreateOutputOptions = Omit<SharedOutput, 'id'>;
 
-/** Fields of a shared output that an update may change. */
+/** Fields of an output that an update may change. */
 export type OutputConfigUpdate = Partial<Omit<SharedOutput, 'id'>>;
 
 /** Creates a flow in a group and resolves with the created flow (with its final name and id). */

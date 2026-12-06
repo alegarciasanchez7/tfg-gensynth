@@ -8,7 +8,7 @@ interface WorkspaceBreadcrumbProps {
   onSelectGroup: (groupId: string) => void;
   onSelectFlow: (groupId: string, flowId: string) => void;
   onClearSelection: () => void;
-  /** Shared outputs, to name the selected one. */
+  /** Outputs, to name the selected one. */
   outputs?: SharedOutput[];
 }
 
@@ -80,7 +80,7 @@ export function WorkspaceBreadcrumb({
 
       {selection.type === 'output' && (() => {
         const output = outputs.find(o => o.id === selection.outputId);
-        return output ? renderSegment(`SHARED OUTPUT · ${output.name}`, undefined, true) : null;
+        return output ? renderSegment(`OUTPUT · ${output.name}`, undefined, true) : null;
       })()}
 
       {selection.variableId && (() => {

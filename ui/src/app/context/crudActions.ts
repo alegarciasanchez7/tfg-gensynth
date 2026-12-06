@@ -529,11 +529,11 @@ export async function deleteVariable(
 }
 
 // ─────────────────────────────────────────────────────────────
-// SHARED OUTPUTS: Create, Update, Delete
+// OUTPUTS: Create, Update, Delete
 // ─────────────────────────────────────────────────────────────
 
 /**
- * Creates a shared output with the id chosen by the UI, so the optimistic copy needs no
+ * Creates an output with the id chosen by the UI, so the optimistic copy needs no
  * reconciliation. The Core answers with OUTPUTS_UPDATE.
  */
 export async function createOutput(ctx: CRUDActionContext, output: SharedOutput): Promise<void> {
@@ -554,7 +554,7 @@ export async function createOutput(ctx: CRUDActionContext, output: SharedOutput)
   }
 }
 
-/** Changes a shared output; its connection settings apply the next time its flows start. */
+/** Changes an output; its connection settings apply the next time its flows start. */
 export async function updateOutput(ctx: CRUDActionContext, outputId: string, changes: OutputConfigUpdate): Promise<void> {
   if (!outputId?.trim()) throwValidationError('outputId', 'is required');
   if (changes.name !== undefined && !changes.name.trim()) throwValidationError('name', 'cannot be empty');
@@ -569,7 +569,7 @@ export async function updateOutput(ctx: CRUDActionContext, outputId: string, cha
 }
 
 /**
- * Deletes a shared output. The Core refuses it with OUTPUT_IN_USE while flows send to it; the
+ * Deletes an output. The Core refuses it with OUTPUT_IN_USE while flows send to it; the
  * error keeps its code and details (the flows) for the caller.
  */
 export async function deleteOutput(ctx: CRUDActionContext, outputId: string): Promise<void> {

@@ -8,17 +8,16 @@ export interface FlowOfGroup {
   flow: Flow;
 }
 
-/** The flows that send to a shared output, in the order of the groups and their flows. */
+/** Whether another output (not `outputId`) already has the name (trimmed, ignoring case), as the Core checks. */
+export function nameTaken(outputs: readonly SharedOutput[], name: string, outputId?: string): boolean {
+  const wanted = name.trim().toLowerCase();
+  return outputs.some((output) => output.id !== outputId && output.name.trim().toLowerCase() === wanted);
+}
+
+/** The flows that send to an output, in the order of the groups and their flows. */
 export function flowsOfOutput(groups: readonly Group[], outputId: string): FlowOfGroup[] {
   return groups.flatMap((group) =>
     group.flows.filter((flow) => flow.outputId === outputId).map((flow) => ({ group, flow })));
-}
-
-/** The flows that use their own connector (no shared output, or one that does not exist). */
-export function flowsWithOwnConnector(groups: readonly Group[], outputs: readonly SharedOutput[]): FlowOfGroup[] {
-  const ids = new Set(outputs.map((output) => output.id));
-  return groups.flatMap((group) =>
-    group.flows.filter((flow) => !flow.outputId || !ids.has(flow.outputId)).map((flow) => ({ group, flow })));
 }
 
 /** Message format of a flow, as the file of a File Output gets it (JSON, XML, CSV or PLAIN). */
@@ -27,7 +26,7 @@ export function flowFormatLabel(flow: Flow, template?: string): string {
 }
 
 /**
- * The Message Formats of the enabled flows of a shared output, when they differ: one file holds
+ * The Message Formats of the enabled flows of an output, when they differ: one file holds
  * one format, so the Core refuses to start them. Null when they all match (or there is one flow).
  *
  * @param templates the templates being edited, by flow id (they may be newer than the flows)

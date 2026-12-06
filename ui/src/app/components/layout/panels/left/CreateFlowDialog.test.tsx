@@ -1,9 +1,9 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Flow, Group } from '../../../../types';
+import type { Flow, Group, SharedOutput } from '../../../../types';
 import type { ConnectorPluginDescriptor } from '../../../../core/types';
-import type { CreateFlowOptions } from '../../../../context/crudTypes';
+import type { CreateFlowOptions, CreateOutputOptions } from '../../../../context/crudTypes';
 
 const { mockToast } = vi.hoisted(() => ({ mockToast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('sonner', () => ({ toast: mockToast }));
@@ -58,6 +58,8 @@ describe('CreateFlowDialog', () => {
   const onCreateFlow = vi.fn(
     async (_groupId: string, options: CreateFlowOptions) => createdFlow(`f${++counter}`, options.name),
   );
+  const onCreateOutput = vi.fn(async (options: CreateOutputOptions): Promise<SharedOutput> => ({ ...options, id: 'new-output' }));
+  const readings: SharedOutput = { id: 'o1', name: 'readings', technology: 'broker', connectorConfig: { address: 'tcp://a:1' } };
 
   beforeEach(() => {
     counter = 0;
@@ -81,7 +83,7 @@ describe('CreateFlowDialog', () => {
     flows: [createdFlow('e1', 'Sensor 1'), createdFlow('e2', 'Sensor 2')],
   };
 
-  const renderDialog = (repeat = false, groups?: Group[]) =>
+  const renderDialog = (repeat = false, groups?: Group[], outputs: SharedOutput[] = []) =>
     render(
       <CreateFlowDialog
         open
@@ -92,12 +94,15 @@ describe('CreateFlowDialog', () => {
         onCreateFlow={onCreateFlow}
         onSelectFlow={onSelectFlow}
         repeat={repeat}
+        outputs={outputs}
+        onCreateOutput={onCreateOutput}
       />,
     );
 
+  const flowName = () => screen.getByLabelText(/^(Name|Base name)$/);
+
   async function fillBasics(user: ReturnType<typeof userEvent.setup>, name: string) {
-    await user.type(screen.getByLabelText(/name/i), name);
-    await user.selectOptions(screen.getByRole('combobox', { name: /connector/i }), 'file');
+    await user.type(flowName(), name);
   }
 
   it('sends the "every N ticks" value in the options', async () => {
@@ -145,6 +150,10 @@ describe('CreateFlowDialog', () => {
 
     await waitFor(() => expect(onCreateFlow).toHaveBeenCalledTimes(3));
     expect(onCreateFlow.mock.calls.map((call) => call[1].name)).toEqual(['Sensor 1', 'Sensor 2', 'Sensor 3']);
+    // One new output, named after the base name, for all of them
+    expect(onCreateOutput).toHaveBeenCalledTimes(1);
+    expect(onCreateOutput.mock.calls[0][0].name).toBe('Sensor');
+    expect(onCreateFlow.mock.calls.every((call) => call[1].outputId === 'new-output')).toBe(true);
     expect(onSelectFlow).toHaveBeenCalledWith('g1', 'f1');
     expect(mockToast.success).toHaveBeenCalledWith('3 flows created');
   });
@@ -167,11 +176,13 @@ describe('CreateFlowDialog', () => {
     expect(onSelectFlow).toHaveBeenCalledWith('g1', 'f1');
   });
 
-  it('shows the connector fields and blocks creation until required ones are filled', async () => {
+  it('creates a new output with the flow, named after it, blocked until its required settings are filled', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.type(screen.getByLabelText(/name/i), 'Sensor');
-    await user.selectOptions(screen.getByRole('combobox', { name: /connector/i }), 'broker');
+    expect(screen.getByLabelText('Output')).toHaveValue('__new__');
+    expect(screen.getByLabelText('Connector')).toHaveValue('file');
+    await fillBasics(user, 'Sensor');
+    await user.selectOptions(screen.getByLabelText('Connector'), 'broker');
 
     expect(screen.getByText('Connection · Broker')).toBeInTheDocument();
     const create = screen.getByRole('button', { name: 'Create flow' });
@@ -181,8 +192,57 @@ describe('CreateFlowDialog', () => {
     expect(create).toBeEnabled();
     await user.click(create);
 
-    expect(onCreateFlow).toHaveBeenCalledTimes(1);
-    expect(onCreateFlow.mock.calls[0][1].connectorConfig).toEqual({ address: 'tcp://host:1' });
+    await waitFor(() => expect(onCreateFlow).toHaveBeenCalledTimes(1));
+    expect(onCreateOutput).toHaveBeenCalledWith({ name: 'Sensor', technology: 'broker', connectorConfig: { address: 'tcp://host:1' } });
+    expect(onCreateFlow.mock.calls[0][1]).toMatchObject({ outputId: 'new-output', technology: 'broker' });
+    expect(onCreateFlow.mock.calls[0][1].connectorConfig).toBeUndefined();
+  });
+
+  it('sends to the first output of the project by default, with no connector fields', async () => {
+    const user = userEvent.setup();
+    renderDialog(false, undefined, [readings]);
+    expect(screen.getByLabelText('Output')).toHaveValue('o1');
+    expect(screen.queryByLabelText('Connector')).not.toBeInTheDocument();
+    await fillBasics(user, 'Sensor');
+
+    await user.click(screen.getByRole('button', { name: 'Create flow' }));
+
+    await waitFor(() => expect(onCreateFlow).toHaveBeenCalledTimes(1));
+    expect(onCreateOutput).not.toHaveBeenCalled();
+    expect(onCreateFlow.mock.calls[0][1]).toMatchObject({ outputId: 'o1', technology: 'broker' });
+  });
+
+  it('refuses a new output named like another one', async () => {
+    const user = userEvent.setup();
+    renderDialog(false, undefined, [readings]);
+    await user.selectOptions(screen.getByLabelText('Output'), '__new__');
+    await fillBasics(user, 'Readings');
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Another output is named "Readings"');
+    expect(screen.getByRole('button', { name: 'Create flow' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Output name'), 'plant');
+    expect(screen.getByRole('button', { name: 'Create flow' })).toBeEnabled();
+  });
+
+  it('uses the new output when trying again after the flow failed', async () => {
+    const user = userEvent.setup();
+    onCreateFlow.mockImplementationOnce(async () => { throw new Error('Core unavailable'); });
+    const { rerender } = renderDialog();
+    await fillBasics(user, 'Sensor');
+    await user.click(screen.getByRole('button', { name: 'Create flow' }));
+    await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith('Core unavailable'));
+
+    // The Core now lists the new output
+    rerender(
+      <CreateFlowDialog open onOpenChange={onOpenChange} groupId="g1" latestConnectors={[fileConnector, brokerConnector]}
+        onCreateFlow={onCreateFlow} onSelectFlow={onSelectFlow} onCreateOutput={onCreateOutput}
+        outputs={[{ id: 'new-output', name: 'Sensor', technology: 'file', connectorConfig: {} }]} />,
+    );
+    expect(screen.getByLabelText('Output')).toHaveValue('new-output');
+    await user.click(screen.getByRole('button', { name: 'Create flow' }));
+
+    await waitFor(() => expect(onCreateFlow).toHaveBeenCalledTimes(2));
+    expect(onCreateOutput).toHaveBeenCalledTimes(1);
   });
 
   it('blocks a name already used in the group (trimmed, ignoring case)', async () => {
@@ -193,8 +253,8 @@ describe('CreateFlowDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('A flow named "sensor 2" already exists in this group');
     expect(screen.getByRole('button', { name: 'Create flow' })).toBeDisabled();
 
-    await user.clear(screen.getByLabelText(/name/i));
-    await user.type(screen.getByLabelText(/name/i), 'Sensor 3');
+    await user.clear(flowName());
+    await user.type(flowName(), 'Sensor 3');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create flow' })).toBeEnabled();
   });
@@ -230,7 +290,7 @@ describe('CreateFlowDialog', () => {
     expect(mockToast.success).toHaveBeenCalledWith('2 flows created (1 renamed to keep the names unique)');
   });
 
-  it('fills the connector defaults when a connector is selected', async () => {
+  it('fills the defaults of the connector of the new output', async () => {
     const user = userEvent.setup();
     renderDialog();
     await fillBasics(user, 'Sensor');
@@ -248,6 +308,7 @@ describe('CreateFlowDialog', () => {
         groupId="g1"
         latestConnectors={connectors}
         onCreateFlow={onCreateFlow}
+        onCreateOutput={onCreateOutput}
       />
     );
     const { rerender } = render(dialog(true));
@@ -262,8 +323,8 @@ describe('CreateFlowDialog', () => {
 
     rerender(dialog(false));
     rerender(dialog(true));
-    expect(screen.getByLabelText(/name/i)).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: /connector/i })).toHaveValue('');
+    expect(flowName()).toHaveValue('');
+    expect(screen.getByLabelText(/^Output directory/)).toHaveValue('./out');
   });
 });
 

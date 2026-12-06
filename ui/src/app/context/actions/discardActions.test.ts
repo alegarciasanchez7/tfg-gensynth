@@ -298,9 +298,13 @@ describe('discardAllChanges', () => {
   });
 });
 
-describe('discard with shared outputs', () => {
+describe('discard with outputs', () => {
   const readings = { id: 'o1', name: 'readings', technology: 'file', connectorConfig: { fileName: 'a' } };
-  const savedWithOutputs: SavedStateSnapshot = { ...saved, outputs: [readings] };
+  const savedWithOutputs: SavedStateSnapshot = {
+    ...saved,
+    outputs: [readings],
+    groups: saved.groups.map((g) => ({ ...g, flows: g.flows.map((f) => ({ ...f, outputId: 'o1' })) })),
+  };
 
   it('recreates a deleted output before the flows and deletes a new one after them', () => {
     const fresh = { id: 'o2', name: 'new', technology: 'file', connectorConfig: {} };
@@ -312,9 +316,22 @@ describe('discard with shared outputs', () => {
     expect(types[0]).toBe('CREATE_OUTPUT');
     expect(commands[0].payload).toMatchObject({ outputId: 'o1', name: 'readings' });
     expect(types.indexOf('UPDATE_FLOW_CONFIG')).toBeGreaterThan(0);
-    expect(commands.find((command) => command.type === 'UPDATE_FLOW_CONFIG')?.payload).toMatchObject({ flowId: 'f1', outputId: null });
+    const update = commands.find((command) => command.type === 'UPDATE_FLOW_CONFIG')?.payload;
+    expect(update).toMatchObject({ flowId: 'f1', outputId: 'o1' });
+    // The connector of a flow is that of its output: the Core refuses it in UPDATE_FLOW_CONFIG
+    expect(update).not.toHaveProperty('technology');
+    expect(update).not.toHaveProperty('connectorConfig');
     expect(types[types.length - 1]).toBe('DELETE_OUTPUT');
     expect(commands[commands.length - 1].payload).toEqual({ outputId: 'o2' });
+  });
+
+  it('recreates the deleted output of a flow before giving the flow its saved fields', () => {
+    const groups = [group('g1', [flow('f1', { outputId: 'o2' })])];
+
+    const commands = buildDiscardCommands(savedWithOutputs, groups, saved.variables, 'flow', 'f1', []);
+
+    expect(commands.map((command) => command.type)).toEqual(['CREATE_OUTPUT', 'UPDATE_FLOW_CONFIG']);
+    expect(commands[1].payload).toMatchObject({ flowId: 'f1', outputId: 'o1' });
   });
 
   it('restores the saved settings of an edited output, and deletes one created after the save', () => {

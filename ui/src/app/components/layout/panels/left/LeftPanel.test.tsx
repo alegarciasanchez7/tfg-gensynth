@@ -15,11 +15,13 @@ vi.mock('sonner', () => ({
   },
 }));
 
-const { mockUseApp } = vi.hoisted(() => ({
-  mockUseApp: vi.fn(() => ({
+const { mockUseApp, createOutput } = vi.hoisted(() => {
+  const createOutput = vi.fn(async (options: object) => ({ ...options, id: 'out-1' }));
+  return { createOutput, mockUseApp: vi.fn(() => ({
     actions: {
       registerTemplateEditor: vi.fn(),
       insertVariable: vi.fn(),
+      createOutput,
     },
     state: {
       groups: [],
@@ -28,8 +30,8 @@ const { mockUseApp } = vi.hoisted(() => ({
       latestConnectors: [],
       dirtyItems: { groupIds: new Set(), flowIds: new Set(), variableIds: new Set(), outputIds: new Set() },
     },
-  })),
-}));
+  })) };
+});
 
 vi.mock('../../../../context', () => ({
   useApp: () => mockUseApp(),
@@ -102,6 +104,7 @@ describe('LeftPanel', () => {
     onUpdateFlowConfig: vi.fn(),
     onCloneGroup: vi.fn(),
     onCloneFlow: vi.fn(),
+    onCreateOutput: vi.fn(async (options: object) => ({ ...options, id: 'out-1' }) as never),
     onCreateFlow: vi.fn(async (_groupId: string, { name }: CreateFlowOptions): Promise<Flow> => ({
       id: 'flow-1',
       name,
@@ -124,33 +127,33 @@ describe('LeftPanel', () => {
     vi.clearAllMocks();
   });
 
-  it('allows selecting a connector when creating a flow and sends the config', async () => {
+  it('creates the flow with a new output and its settings', async () => {
     const user = userEvent.setup();
 
     render(<LeftPanel {...baseProps} />);
 
     await user.click(screen.getByRole('button', { name: /add flow/i }));
 
+    // No outputs yet: a new File Output, created with the flow
     const connectorSelect = await screen.findByRole('combobox', { name: /connector/i });
-    expect(connectorSelect).toHaveValue('');
-
-    await user.selectOptions(connectorSelect, 'file');
     expect(connectorSelect).toHaveValue('file');
 
     await user.type(screen.getByLabelText(/^name$/i), 'Output flow');
     await user.click(screen.getByRole('button', { name: /create flow/i }));
 
+    await vi.waitFor(() => expect(baseProps.onCreateFlow).toHaveBeenCalled());
+    expect(createOutput).toHaveBeenCalledWith({
+      name: 'Output flow',
+      technology: 'file',
+      connectorConfig: { outputDir: './outputs', format: 'json' },
+    });
     expect(baseProps.onCreateFlow).toHaveBeenCalledWith('g1', {
       name: 'Output flow',
       technology: 'file',
-      host: '', // legacy host/port/topic: the destination is part of the connector configuration
+      host: '', // legacy host/port/topic: the destination is part of the output's settings
       port: 0,
       template: '{}',
-      connectorConfig: {
-        outputDir: './outputs',
-        format: 'json',
-      },
-      outputId: null, // its own connector
+      outputId: 'out-1',
       everyTicks: 1,
       autoRename: false, // only the Repeater renames taken names
     });
@@ -169,10 +172,10 @@ describe('LeftPanel', () => {
     expect(dialog).toHaveTextContent('Create a new flow inside "Payments".');
     expect(screen.queryByLabelText('Group')).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: /connector/i }), 'file');
     await user.type(screen.getByLabelText(/^name$/i), 'Sensor 1');
     await user.click(screen.getByRole('button', { name: /create flow/i }));
 
+    await vi.waitFor(() => expect(baseProps.onCreateFlow).toHaveBeenCalled());
     expect(baseProps.onCreateFlow.mock.calls[0][0]).toBe('g2');
   });
 

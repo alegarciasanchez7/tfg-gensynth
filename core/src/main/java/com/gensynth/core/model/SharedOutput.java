@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A shared output: a connector set up once, with a name, that several flows of any group can send
+ * An output: a connector set up once, with a name, that flows send through; several flows of any group can send
  * to instead of using a connector of their own (for example one file or one RabbitMQ queue for
  * the messages of several devices). It is saved with the project; while flows that use it run,
  * the Core keeps one connector session open for all of them.
@@ -92,7 +92,7 @@ public class SharedOutput {
         Object name = payload.get("name");
         Object technology = payload.get("technology");
         if (!(id instanceof String) || !(name instanceof String) || !(technology instanceof String)) {
-            throw new IllegalArgumentException("A shared output needs an id, a name and a technology");
+            throw new IllegalArgumentException("An output needs an id, a name and a technology");
         }
         Object config = payload.get("connectorConfig");
         return new SharedOutput((String) id, (String) name, (String) technology,

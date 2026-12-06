@@ -69,10 +69,10 @@ describe('PreviewView (Live tab)', () => {
     expect(items[1]).toHaveTextContent('sent{"n": 1}');
   });
 
-  it('links a flow of a shared output to the monitor of the whole output', () => {
+  it('links a flow of an output to the monitor of the whole output', () => {
     render(<PreviewView running={false} />);
 
-    expect(screen.getByText('→ readings (shared output)')).toBeInTheDocument();
+    expect(screen.getByText('→ readings')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Whole output/ }));
     expect(selectOutput).toHaveBeenCalledWith('o1');
   });
@@ -83,6 +83,6 @@ describe('PreviewView (Live tab)', () => {
 
     expect(unsubscribe).toHaveBeenCalledWith({ flowId: 'f1' });
     expect(subscribe).toHaveBeenLastCalledWith({ flowId: 'f2' });
-    expect(screen.queryByText('→ readings (shared output)')).not.toBeInTheDocument();
+    expect(screen.queryByText('→ readings')).not.toBeInTheDocument();
   });
 });

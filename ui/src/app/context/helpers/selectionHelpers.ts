@@ -1,8 +1,8 @@
 import type { Group, Selection, SharedOutput, Variable } from '../../types';
 
 /**
- * Whether the selected group, flow, variable or shared output still exists (an empty selection
- * always does; a shared output too when the outputs are not given).
+ * Whether the selected group, flow, variable or output still exists (an empty selection
+ * always does; an output too when the outputs are not given).
  */
 export function selectionExists(selection: Selection, groups: Group[], variables: Variable[], outputs?: SharedOutput[]): boolean {
   switch (selection.type) {

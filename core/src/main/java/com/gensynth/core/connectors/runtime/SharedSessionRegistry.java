@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The connector sessions of the shared outputs: one session per output, opened when the first
+ * The connector sessions of the outputs: one session per output, opened when the first
  * flow that uses it starts and closed when the last one stops, whatever their groups.
  *
  * Each flow gets its own handle ({@link #acquire}); closing the handle releases the flow, and the
@@ -40,7 +40,7 @@ public final class SharedSessionRegistry {
     /**
      * Joins the session of an output, opening it if no flow uses it yet.
      *
-     * @param outputId the shared output
+     * @param outputId the output
      * @param opener   opens the session when there is none
      * @return a handle for one flow; close it when the flow stops
      * @throws Exception if the session cannot be opened
@@ -56,7 +56,7 @@ public final class SharedSessionRegistry {
     }
 
     /**
-     * @param outputId a shared output
+     * @param outputId an output
      * @return the open session of the output, empty when no running flow uses it
      */
     public synchronized Optional<ConnectorSession> session(String outputId) {
@@ -65,7 +65,7 @@ public final class SharedSessionRegistry {
     }
 
     /**
-     * @param outputId a shared output
+     * @param outputId an output
      * @return how many flows use its open session (0 when it is closed)
      */
     public synchronized int users(String outputId) {
@@ -86,7 +86,7 @@ public final class SharedSessionRegistry {
     }
 
     /**
-     * The session of one flow on a shared output. Unwraps to the shared session for the live
+     * The session of one flow on an output. Unwraps to the shared session for the live
      * monitor ({@link #shared()}).
      */
     public final class Handle implements ConnectorSession {

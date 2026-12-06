@@ -375,7 +375,7 @@ export const mockConnectorCatalog: ConnectorPluginDescriptor[] = [
     pluginId: 'file',
     displayName: 'File Output',
     pluginVersion: '1.0.0',
-    description: 'Writes the messages of the flow to a local file.',
+    description: 'Writes the messages of its flows to a local file.',
     apiVersion: '1.0',
     external: false,
     fields: [

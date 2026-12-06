@@ -32,7 +32,7 @@ public class ConnectorCatalogServiceTest {
         // The file format follows the message format of the flow: the Core sets it, nobody edits it
         assertEquals(List.of("outputDir", "fileName"), fields.stream().map(f -> f.get("key")).toList());
         assertFalse(((String) fields.get(1).get("tooltip")).isBlank());
-        assertEquals(List.of("format", "sharedOutput", "outputDir", "fileName"),
+        assertEquals(List.of("format", "outputDir", "fileName"),
             file.fieldDefinitions().stream().map(f -> f.getKey()).toList());
     }
 
@@ -55,7 +55,7 @@ public class ConnectorCatalogServiceTest {
             session.send("{\"a\":2}".getBytes(StandardCharsets.UTF_8), Map.of());
         }
 
-        Path file = com.gensynth.core.TestFiles.dated(dir.resolve("My_group"), "My_flow", ".json");
+        Path file = com.gensynth.core.TestFiles.dated(dir, "My_flow", ".json");
         assertEquals("[\n{\"a\":1},\n{\"a\":2}\n]", Files.readString(file));
     }
 
@@ -69,7 +69,7 @@ public class ConnectorCatalogServiceTest {
             // opening is enough to create the file
         }
 
-        assertEquals("[]", Files.readString(com.gensynth.core.TestFiles.dated(session.resolve("group"), "flow", ".json")));
+        assertEquals("[]", Files.readString(com.gensynth.core.TestFiles.dated(session, "flow", ".json")));
     }
 
     @Test

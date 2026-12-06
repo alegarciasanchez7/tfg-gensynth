@@ -215,7 +215,7 @@ public class JsonStateRepositoryImpl implements StateRepository {
             }
             return outputs;
         } catch (IOException | IllegalArgumentException e) {
-            throw new StateRepositoryException("Failed to load shared outputs from " + file.getAbsolutePath(), e);
+            throw new StateRepositoryException("Failed to load outputs from " + file.getAbsolutePath(), e);
         }
     }
 
@@ -232,7 +232,7 @@ public class JsonStateRepositoryImpl implements StateRepository {
             }
             objectMapper.writeValue(file, data);
         } catch (IOException e) {
-            throw new StateRepositoryException("Failed to save shared outputs to " + file.getAbsolutePath(), e);
+            throw new StateRepositoryException("Failed to save outputs to " + file.getAbsolutePath(), e);
         }
     }
 

@@ -34,6 +34,7 @@ function isSame<T>(left: T, right: T): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** Gives a flow its saved fields back. Its connector and settings belong to its output. */
 function updateFlowCommand(groupId: string, flow: Flow): DiscardCommand {
   const { interval, burst } = legacyFlowFields(flow);
   return {
@@ -42,7 +43,6 @@ function updateFlowCommand(groupId: string, flow: Flow): DiscardCommand {
       groupId,
       flowId: flow.id,
       name: flow.name,
-      technology: flow.technology,
       host: flow.host,
       port: flow.port,
       topic: flow.topic,
@@ -54,8 +54,8 @@ function updateFlowCommand(groupId: string, flow: Flow): DiscardCommand {
       outageDurationTicks: flow.outageDurationTicks ?? 0,
       template: flow.template,
       format: flow.format,
-      connectorConfig: flow.connectorConfig,
-      outputId: flow.outputId ?? null,
+      // A flow always has an output: one saved without (before 0.6.2) keeps the one it got
+      ...(flow.outputId && { outputId: flow.outputId }),
       enabled: flow.enabled,
     },
   };
@@ -146,7 +146,7 @@ function groupCommands(savedGroup: Group | undefined, currentGroup: Group): Disc
   return commands;
 }
 
-function flowCommands(savedState: SavedStateSnapshot, groups: Group[], flowId: string): DiscardCommand[] {
+function flowCommands(savedState: SavedStateSnapshot, groups: Group[], flowId: string, outputs: SharedOutput[]): DiscardCommand[] {
   const currentGroup = groups.find((group) => group.flows.some((flow) => flow.id === flowId));
   if (!currentGroup) return [];
 
@@ -154,7 +154,12 @@ function flowCommands(savedState: SavedStateSnapshot, groups: Group[], flowId: s
   if (!savedFlow) {
     return [{ type: 'DELETE_FLOW', payload: { groupId: currentGroup.id, flowId } }];
   }
-  return [updateFlowCommand(currentGroup.id, savedFlow)];
+  // Its saved output first, when it was deleted since the save
+  const savedOutput = (savedState.outputs ?? []).find((output) => output.id === savedFlow.outputId);
+  const restoreOutput = savedOutput && !outputs.some((output) => output.id === savedOutput.id)
+    ? [restoreOutputCommand(savedOutput, undefined)].filter((command): command is DiscardCommand => command !== null)
+    : [];
+  return [...restoreOutput, updateFlowCommand(currentGroup.id, savedFlow)];
 }
 
 function variableCommands(savedState: SavedStateSnapshot, variables: Variable[], variableId: string): DiscardCommand[] {
@@ -221,7 +226,7 @@ function restoreVariableCommand(savedVariable: Variable): DiscardCommand {
   };
 }
 
-/** Brings a shared output back to its saved copy: recreated with its id when it was deleted. */
+/** Brings an output back to its saved copy: recreated with its id when it was deleted. */
 function restoreOutputCommand(saved: SharedOutput, current: SharedOutput | undefined): DiscardCommand | null {
   if (!current) {
     return {
@@ -331,7 +336,7 @@ export function buildDiscardCommands(
       return groupCommands(savedState.groups.find((group) => group.id === itemId), currentGroup);
     }
     case 'flow':
-      return flowCommands(savedState, groups, itemId);
+      return flowCommands(savedState, groups, itemId, outputs);
     case 'variable':
       return variableCommands(savedState, variables, itemId);
   }

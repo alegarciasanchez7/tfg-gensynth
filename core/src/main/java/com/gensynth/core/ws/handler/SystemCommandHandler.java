@@ -158,9 +158,9 @@ public class SystemCommandHandler implements CommandHandler {
     }
 
     private Optional<StartProblem> checkConnector(GroupRuntime group, FlowRuntime flow) {
-        // A flow that sends to a shared output uses the connector and settings of the output
+        // A flow sends with the connector and settings of its output
         FlowCommandHandler.ConnectorTarget target = ctx.getServer().flowCommandHandler.connectorTarget(flow);
-        String where = target.output() == null ? "" : " of shared output '" + target.output().getName() + "'";
+        String where = target.output() == null ? "" : " of output '" + target.output().getName() + "'";
         Optional<ConnectorDescriptor> descriptor = ctx.getConnectorCatalogService().findLatestConnector(target.technology());
         if (descriptor.isEmpty()) {
             return Optional.of(new StartProblem(StartProblem.Kind.CONNECTOR_NOT_INSTALLED, group.name, flow.name,

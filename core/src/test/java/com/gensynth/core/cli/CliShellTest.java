@@ -203,7 +203,7 @@ public class CliShellTest {
         assertTrue(output, output.contains("Error: 'broken.gsynth' cannot start:"));
         assertTrue(output, output.contains("  - Group \"Sensors\": Variables refer to each other in a cycle: "));
         assertTrue(output, output.contains("  - Group \"Alarms\": Invalid configuration for variable 'threshold'"));
-        assertFalse("connector problems do not stop the start", output.contains("'nope' is not installed"));
+        assertFalse("connector problems do not stop the start", output.contains("'nope' of output"));
     }
 
     @Test
@@ -218,7 +218,7 @@ public class CliShellTest {
         assertTrue(output, output.contains("    `-- Flow \"Temperature\" -> File Output 1.0.0, every tick"));
         assertTrue(output, output.contains("No problems found: it can start."));
         assertTrue(output, output.contains("`-- Problems (3)"));
-        assertTrue(output, output.contains("Group \"Sensors\" / flow \"Humidity\": Connector 'nope' is not installed"));
+        assertTrue(output, output.contains("Group \"Sensors\" / flow \"Humidity\": Connector 'nope' of output 'Humidity' is not installed"));
         assertTrue(output, output.contains("Error: Usage: see <file.gsynth>"));
         assertTrue("see starts nothing", manager.list().isEmpty());
     }

@@ -41,7 +41,7 @@ public class FlowDefinition {
     private boolean enabled;
     private String connectorId;
     private final Map<String, Object> connectorConfig;
-    /** Shared output the flow sends to instead of its own connector; null = its own connector. */
+    /** Output the flow sends to; null only in projects saved before outputs existed. */
     private String outputId;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -177,14 +177,14 @@ public class FlowDefinition {
     }
 
     /**
-     * @return id of the shared output the flow sends to, or null when it uses its own connector
+     * @return id of the output the flow sends to (null in projects saved before outputs existed)
      */
     public String getOutputId() {
         return outputId;
     }
 
     /**
-     * @param outputId id of a shared output, or null (or blank) to use the flow's own connector
+     * @param outputId id of the output, or null (or blank) for none
      */
     public void setOutputId(String outputId) {
         this.outputId = outputId == null || outputId.isBlank() ? null : outputId;
@@ -410,7 +410,7 @@ public class FlowDefinition {
         flow.setOutageEveryTicks(outageEveryObj instanceof Number outageEveryNumber ? outageEveryNumber.intValue() : 0);
         Object outageDurationObj = payload.get("outageDurationTicks");
         flow.setOutageDurationTicks(outageDurationObj instanceof Number outageDurationNumber ? outageDurationNumber.intValue() : 0);
-        // Projects saved before shared outputs existed: every flow uses its own connector
+        // Projects saved before outputs existed: the Core gives every flow an output of its own
         Object outputIdObj = payload.get("outputId");
         flow.setOutputId(outputIdObj instanceof String outputIdText ? outputIdText : null);
         

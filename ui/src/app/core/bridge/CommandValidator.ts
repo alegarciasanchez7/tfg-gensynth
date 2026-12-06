@@ -79,7 +79,7 @@ function isIdList(value: unknown): boolean {
   return Array.isArray(value) && value.every(id => typeof id === 'string');
 }
 
-/** Shared output of a flow (optional): an id, or null for its own connector. */
+/** Output of a flow (optional): an id. The Core refuses null in UPDATE_FLOW_CONFIG: a flow always has one. */
 function validateOutputId(read: FieldReader): Error | null {
   const outputId = read('outputId');
   return outputId === undefined || outputId === null || typeof outputId === 'string'

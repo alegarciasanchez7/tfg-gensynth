@@ -31,7 +31,7 @@ export const CoreCommands = {
   updateFlow: (config: { flowId: string; groupId: string; [key: string]: unknown }) =>
     bridge.send('UPDATE_FLOW_CONFIG', config),
 
-  // Shared outputs
+  // Outputs
   createOutput: (config: { name: string; technology: string; connectorConfig?: Record<string, unknown>; outputId?: string }) =>
     bridge.send('CREATE_OUTPUT', config),
   updateOutput: (config: { outputId: string; name?: string; technology?: string; connectorConfig?: Record<string, unknown> }) =>

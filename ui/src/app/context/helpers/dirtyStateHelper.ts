@@ -6,7 +6,7 @@ export interface DirtyItems {
   groupIds: Set<string>;
   flowIds: Set<string>;
   variableIds: Set<string>;
-  /** Shared outputs created or changed since the save. */
+  /** Outputs created or changed since the save. */
   outputIds: Set<string>;
 }
 
@@ -52,7 +52,7 @@ export function getFlowComparable(flow: Flow) {
     format: flow.format,
     connectorConfig: flow.connectorConfig,
     connectorVersion: flow.connectorVersion,
-    // Missing means its own connector, same as null
+    // Missing (projects older than 0.6.2) is the same as null
     outputId: flow.outputId ?? null,
   };
 }
@@ -165,13 +165,13 @@ function markDirtyVariable(variable: Variable, savedVar: Variable | undefined, d
   return true;
 }
 
-/** A shared output with its fields in a fixed order, for deep comparison. */
+/** An output with its fields in a fixed order, for deep comparison. */
 export function getOutputComparable(output: SharedOutput) {
   return { id: output.id, name: output.name, technology: output.technology, connectorConfig: output.connectorConfig };
 }
 
 /**
- * Marks the shared outputs that are new or differ from the saved copy.
+ * Marks the outputs that are new or differ from the saved copy.
  *
  * @returns whether the outputs changed (also when one was deleted or they were reordered)
  */
@@ -190,7 +190,7 @@ function markDirtyOutputs(outputs: SharedOutput[], savedOutputs: SharedOutput[],
 }
 
 /**
- * Computes which specific entities (groups, flows, variables, shared outputs) are dirty
+ * Computes which specific entities (groups, flows, variables, outputs) are dirty
  * and whether the project overall has unsaved changes. Project settings only affect
  * the overall flag, since they are not tied to a specific entity.
  */

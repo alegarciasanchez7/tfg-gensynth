@@ -169,8 +169,8 @@ public class SimulationManagerTest {
         waitForMessages(1, 5);
         waitForMessages(2, 5);
         // File Output adds the date to the file name
-        Path fileOfFirst = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim1").resolve("Sensors"), "Temperature", ".txt");
-        Path fileOfSecond = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim2").resolve("Sensors"), "Temperature", ".txt");
+        Path fileOfFirst = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim1"), "Temperature", ".txt");
+        Path fileOfSecond = com.gensynth.core.TestFiles.dated(outputs.resolve("OUTPUT_sim2"), "Temperature", ".txt");
         // The rate of the last second is measured by the background tasks of the engine
         eventually().until(() -> manager.list().get(0).messagesPerSecond() > 0);
         assertTrue(manager.list().get(0).ticksPerSecond() > 0);
@@ -205,7 +205,7 @@ public class SimulationManagerTest {
         assertEquals(StartProblem.Kind.CONNECTOR_NOT_INSTALLED, problem.kind());
         assertEquals("Sensors", problem.group());
         assertEquals("Temperature", problem.flow());
-        assertTrue(problem.message(), problem.message().contains("'nope' is not installed"));
+        assertTrue(problem.message(), problem.message().contains("Connector 'nope' of output 'Temperature' is not installed"));
     }
 
     @Test

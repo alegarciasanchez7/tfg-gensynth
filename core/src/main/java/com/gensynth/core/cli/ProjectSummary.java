@@ -35,7 +35,7 @@ final class ProjectSummary {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final TemplateEngine templateEngine = new TemplateEngine();
     private final List<AttributedString> lines = new ArrayList<>();
-    /** The shared outputs of the project, by id. */
+    /** The outputs of the project, by id. */
     private final Map<String, SharedOutput> outputs = new LinkedHashMap<>();
 
     private ProjectSummary() {
@@ -125,9 +125,9 @@ final class ProjectSummary {
         if (flow.getOutputId() != null) {
             SharedOutput output = outputs.get(flow.getOutputId());
             if (output == null) {
-                text.append("shared output not found", CliTheme.WARNING);
+                text.append("output not found", CliTheme.WARNING);
             } else {
-                text.append("shared output \"" + output.getName() + "\" (");
+                text.append("output \"" + output.getName() + "\" (");
                 appendConnector(text, output.getTechnology(), connectors);
                 text.append(")");
             }

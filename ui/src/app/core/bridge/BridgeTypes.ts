@@ -115,7 +115,7 @@ export interface EventMap {
   'open-project-requested': OpenProjectRequestedPayload;
   /** The user closed the desktop window: confirm it (unsaved changes) and answer with CLOSE_WINDOW. */
   'close-requested': Record<string, never>;
-  /** The shared outputs of the project changed (OUTPUTS_UPDATE): the whole list. */
+  /** The outputs of the project changed (OUTPUTS_UPDATE): the whole list. */
   'outputs-update': SharedOutput[];
   /** New messages of a live monitor the UI subscribed to. */
   'output-monitor': OutputMonitorPayload;
