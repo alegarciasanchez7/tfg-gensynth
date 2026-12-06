@@ -50,11 +50,11 @@ describe('OutputField', () => {
     expect(onChange).toHaveBeenCalledWith('o2');
   });
 
-  it('summarises the output, names the other flows and opens the output', () => {
+  it('only links to the output, with no summary of its settings', () => {
     renderField(flow('f1', 'Temperature', 'o1'), [flow('f2', 'Pressure', 'o1')]);
 
-    expect(screen.getByText('File name: Output name')).toBeInTheDocument();
-    expect(screen.getByText('Also used by Pressure')).toBeInTheDocument();
+    expect(screen.queryByText(/File name/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Also used by/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Edit output/ }));
     expect(actions.selectOutput).toHaveBeenCalledWith('o1');
   });

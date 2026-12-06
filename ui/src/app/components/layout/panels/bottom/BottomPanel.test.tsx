@@ -80,6 +80,24 @@ describe('BottomPanel', () => {
     cleanup()
   })
 
+  it('starts minimised and opens with its arrow button or a tab', () => {
+    const onTabChange = vi.fn()
+    render(<BottomPanel tab="logs" onTabChange={onTabChange} systemStatus="stopped" />)
+
+    expect(screen.queryByText('Connector Health')).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'Expand panel' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(toggle)
+    expect(screen.getByText('Connector Health')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Minimise panel' }))
+    expect(screen.queryByText('Connector Health')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Statistics/ }))
+    expect(onTabChange).toHaveBeenCalledWith('stats')
+    expect(screen.getByRole('button', { name: 'Minimise panel' })).toBeInTheDocument()
+  })
+
   it('renders connector health in the logs tab', () => {
     render(
       <BottomPanel
@@ -88,6 +106,7 @@ describe('BottomPanel', () => {
         systemStatus="running"
       />,
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }))
 
     expect(screen.getByText('Connector Health')).toBeInTheDocument()
     expect(screen.getByText('RabbitMQ Connector')).toBeInTheDocument()
@@ -103,6 +122,7 @@ describe('BottomPanel', () => {
         systemStatus="running"
       />,
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }))
 
     expect(screen.getAllByText('RabbitMQ Connector@1.0.0:healthy').length).toBeGreaterThan(0)
     fireEvent.click(screen.getAllByText('only data')[0])
@@ -120,6 +140,7 @@ describe('BottomPanel', () => {
         systemStatus="running"
       />,
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear logs' }))
     expect(clearLogs).toHaveBeenCalledTimes(1)

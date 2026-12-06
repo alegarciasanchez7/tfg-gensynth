@@ -4,7 +4,7 @@ import { useApp } from '../../../context';
 import type { Flow } from '../../../types';
 import { FieldRow } from '../../common/FieldRow';
 import { CreateOutputDialog } from '../../layout/panels/left/CreateOutputDialog';
-import { connectorName, flowFormatLabel, flowsOfOutput, mixedOutputFormats } from '../../../core/sharedOutputs';
+import { connectorName, flowFormatLabel, mixedOutputFormats } from '../../../core/sharedOutputs';
 
 const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 /** Value of the output select that opens the New output dialog. */
@@ -17,8 +17,8 @@ interface OutputFieldProps {
 }
 
 /**
- * OUTPUT block of a flow: the output it sends to (every flow has one), a summary of the output's
- * settings, the other flows that use it and a warning when their formats differ.
+ * OUTPUT block of a flow: the output it sends to (every flow has one), a link to the output and a
+ * warning when the formats of its flows differ.
  */
 export function OutputField({ flow, onChange }: Readonly<OutputFieldProps>) {
   const { state, actions } = useApp();
@@ -33,17 +33,8 @@ export function OutputField({ flow, onChange }: Readonly<OutputFieldProps>) {
     }
   };
 
-  const others = output ? flowsOfOutput(state.groups, output.id).filter(({ flow: other }) => other.id !== flow.id) : [];
   // Only one file needs one format: a queue takes messages of any format
   const mixed = output?.technology === 'file' ? mixedOutputFormats(state.groups, output.id, state.formatTemplates) : null;
-  const descriptor = output ? state.latestConnectors.find((entry) => entry.pluginId === output.technology) : undefined;
-  const summary = output && descriptor
-    ? descriptor.fields.map((field) => {
-        const value = output.connectorConfig[field.key];
-        const shown = value === undefined || value === null || value === '' ? field.placeholder || '—' : String(value);
-        return `${field.label}: ${shown}`;
-      })
-    : [];
 
   return (
     <div className="flex flex-col gap-2">
@@ -66,21 +57,14 @@ export function OutputField({ flow, onChange }: Readonly<OutputFieldProps>) {
         </select>
       </FieldRow>
       {output && (
-        <div className="rounded border border-[var(--c-br1)] bg-[var(--c-bg1)] px-2.5 py-2 text-[10px] text-[var(--c-tx4)] flex flex-col gap-1" style={MONO}>
-          <span className="text-[var(--c-tx2)]">{connectorName(state.connectorCatalog, output.technology)}</span>
-          {summary.map((line) => <span key={line}>{line}</span>)}
-          <span>
-            {others.length === 0 ? 'No other flow uses it' : `Also used by ${others.map(({ flow: other }) => other.name).join(', ')}`}
-          </span>
-          <button
-            type="button"
-            onClick={() => actions.selectOutput(output.id)}
-            style={MONO}
-            className="self-start flex items-center gap-0.5 text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline"
-          >
-            Edit output <ChevronRight size={10} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => actions.selectOutput(output.id)}
+          style={MONO}
+          className="self-start flex items-center gap-0.5 text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline"
+        >
+          Edit output <ChevronRight size={10} />
+        </button>
       )}
       {!output && (
         <div role="alert" className="rounded border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-[10px] text-red-600 dark:text-red-400" style={MONO}>
@@ -96,9 +80,6 @@ export function OutputField({ flow, onChange }: Readonly<OutputFieldProps>) {
           </span>
         </div>
       )}
-      <span className="text-[9px] text-[var(--c-tx4)]" style={MONO}>
-        The connector and its settings belong to the output: change them in the output.
-      </span>
 
       {isCreateOpen && (
         <CreateOutputDialog
