@@ -153,7 +153,7 @@ GenSynth includes two connectors, ready to use after installing: **File Output**
 | **Left panel – GROUPS & FLOWS** | Your groups and the flows inside them. **+ ADD** opens a menu with **Add Group** and **Add Flow**. Each flow shows its live **msg/s**, **sent** (messages delivered), **fails** (messages that could not be generated or sent) and, when above 0, **dropped** in amber (messages lost on purpose by [event loss](#event-loss)), plus chips with the variables its template uses. A locked group shows a lock icon. The footer shows how many groups are running (locked groups never count) and how many are locked. Below the groups, **OUTPUTS** lists every [output](#outputs) of the project. |
 | **Center** | The editor of the selected group, flow, output or variable, with a breadcrumb at the top. |
 | **Right panel – VARIABLES** | The variables, split in **LOCAL**, **GROUP** and **GLOBAL** tabs. **+ ADD** creates a variable; the **→** button on a variable inserts it in the template you are editing. |
-| **Bottom panel** | **Logs**, **Statistics** and **Live** (the last messages of a flow). |
+| **Bottom panel** | **Logs**, **Statistics** and **Live** (the last messages of a flow). It starts minimised: click one of its tabs, or the arrow at its right, to open it, and the arrow again to minimise it. |
 
 Both side panels can be collapsed and resized by dragging their inner edge.
 
@@ -235,8 +235,10 @@ It takes about five minutes.
 6. **Start.** Click **START** in the top bar. The flows show `1.0 msg/s` and the **sent** counter
    grows.
 
-7. **Watch the data.** Open **Live** in the bottom panel to see the template and the last
-   messages of a flow, or **Logs** to see every flow (filter with **only data**).
+7. **Watch the data.** Click the output `weather` under **OUTPUTS** and open its **Live** tab to
+   see what the three stations send, as it happens (see [Live monitor](#live-monitor)). The bottom
+   panel, minimised at first, has the **Live** tab of one flow and the **Logs** of every flow
+   (filter with **only data**): click a tab to open it.
 
 8. **Stop and find the file.** Click **STOP**. The messages of the three stations are in one
    file, `~/GenSynth/OUTPUT_FILES_<date>/weather_<date>.json` (a JSON array because the message
@@ -413,9 +415,8 @@ with **\***) is valid and the output name is not used by another output.
 - **Header:** name, connection status (**CONNECTED**, **DISCONNECTED**, **ERROR**, **WARNING**),
   live msg/s, the last error message if any, **Discard** and **Delete**.
 - **Technical Configuration:** **Flow Name**, **Every N ticks**, **OUTPUT** (the output the flow
-  sends to, with a summary of its connector and settings, the other flows that use it and
-  **Edit output ›**; **+ New output…** in the list creates one without leaving the flow; see
-  [Outputs](#outputs)) and the **EVENT LOSS** section (see [Event loss](#event-loss)). The connector
+  sends to and **Edit output ›**, which opens it; **+ New output…** in the list creates one
+  without leaving the flow; see [Outputs](#outputs)) and the **EVENT LOSS** section (see [Event loss](#event-loss)). The connector
   and its fields belong to the output, so they are changed in the output.
 - **Message Format:** the template editor, with the **JSON / XML / CSV / PLAIN** buttons. The
   format also sets the extension of the [File Output](#file-output-built-in) file.
@@ -588,6 +589,10 @@ Good to know:
   stopped, like the other counters.
 
 ### Live messages, logs and statistics
+
+The bottom panel starts minimised, showing only its tabs: click **Logs**, **Statistics** or
+**Live** to open it on that tab, and the arrow at its right to minimise it again. Drag its top
+edge to change its height.
 
 ![Logs](docs-assets/user-guide/32-bottom-logs.png)
 
