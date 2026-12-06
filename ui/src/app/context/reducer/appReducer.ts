@@ -16,6 +16,7 @@ import type {
   UpdateInfo,
   ConnectorHealthSummary,
   SharedOutput,
+  RecordingOpened,
   RecordingSaved,
   RecordingStatus,
 } from '../../types';
@@ -104,6 +105,8 @@ export interface AppState {
   recording: RecordingStatus;
   /** The last recording saved (STOP), shown in the Logs tab until dismissed; null if none. */
   lastRecording: RecordingSaved | null;
+  /** The recording open in replay mode; null in the editor. The app shows the replay screen while set. */
+  replay: RecordingOpened | null;
 
   // Updates (the user always decides whether to install)
   /** Newer release found by the last check, or null. */
@@ -164,6 +167,7 @@ export const initialState: AppState = {
   sessionOutputDir: null,
   recording: INITIAL_RECORDING,
   lastRecording: null,
+  replay: null,
   availableUpdate: null,
   updateDialogOpen: false,
   updateStatus: null,
@@ -187,6 +191,7 @@ export type AppAction =
   | { type: 'SET_SESSION_OUTPUT_DIR'; payload: string | null }
   | { type: 'SET_RECORDING'; payload: RecordingStatus }
   | { type: 'SET_LAST_RECORDING'; payload: RecordingSaved | null }
+  | { type: 'SET_REPLAY'; payload: RecordingOpened | null }
   | { type: 'TOGGLE_THEME' }
   | { type: 'SET_SELECTION'; payload: Selection }
   | { type: 'SET_BOTTOM_TAB'; payload: 'logs' | 'stats' | 'preview' }

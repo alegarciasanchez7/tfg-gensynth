@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { openedRecording } from '../../../test/replayFixtures';
 import { rootReducer, initialState, type AppState } from './index';
 import type { Flow, Group, Variable } from '../../types';
 import { DEFAULT_PROJECT_SETTINGS } from '../../core/tickSettings';
@@ -154,6 +155,15 @@ describe('rootReducer', () => {
     const withSaved = rootReducer(off, { type: 'SET_LAST_RECORDING', payload: saved });
     expect(withSaved.lastRecording).toEqual(saved);
     expect(rootReducer(withSaved, { type: 'SET_LAST_RECORDING', payload: null }).lastRecording).toBeNull();
+  });
+
+  it('enters and leaves replay mode without touching the project', () => {
+    const recording = openedRecording();
+    const replaying = rootReducer(initialState, { type: 'SET_REPLAY', payload: recording });
+    expect(replaying.replay).toBe(recording);
+    expect(replaying.groups).toBe(initialState.groups);
+    expect(replaying.isDirty).toBe(false);
+    expect(rootReducer(replaying, { type: 'SET_REPLAY', payload: null }).replay).toBeNull();
   });
 
   it('keeps the session folder reported by the Core', () => {

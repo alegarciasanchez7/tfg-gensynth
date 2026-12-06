@@ -118,6 +118,7 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
               onOpenSessionFolder={actions?.openOutputFolder}
               lastRecording={state.lastRecording}
               onShowRecordingInFolder={actions?.openRecordingFolder}
+              onOpenRecordingInReplay={actions ? (path: string) => { void actions.openRecording(path); } : undefined}
               onDismissRecording={actions?.dismissLastRecording}
             />
           )}

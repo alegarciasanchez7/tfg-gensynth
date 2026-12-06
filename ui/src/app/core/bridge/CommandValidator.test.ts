@@ -145,6 +145,20 @@ describe('validateCommand per command type', () => {
     expect(validate('OPEN_RECORDING_FOLDER', {})).toMatch(/path/);
   });
 
+  it('checks the replay commands', () => {
+    expect(validate('OPEN_RECORDING', undefined)).toBeNull();
+    expect(validate('OPEN_RECORDING', { filePath: '/tmp/run.gsrec' })).toBeNull();
+    expect(validate('OPEN_RECORDING', { filePath: '  ' })).toMatch(/filePath/);
+    expect(validate('CLOSE_RECORDING', undefined)).toBeNull();
+    expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 500 })).toBeNull();
+    expect(validate('GET_REPLAY_MESSAGES', { offset: 10, limit: 1, flows: ['f1'], results: ['failed'], text: 'x' })).toBeNull();
+    expect(validate('GET_REPLAY_MESSAGES', { offset: -1, limit: 10 })).toMatch(/offset/);
+    expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 501 })).toMatch(/limit/);
+    expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, flows: [1] })).toMatch(/flows/);
+    expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, results: ['lost'] })).toMatch(/results/);
+    expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, text: 3 })).toMatch(/text/);
+  });
+
   it('rejects a command the bridge does not support', () => {
     expect(validate('NOT_A_COMMAND' as never, undefined)).toBe('The command NOT_A_COMMAND is not supported by the current bridge');
   });

@@ -108,13 +108,20 @@ export async function loadProjectState(
     // Desktop mode: the Core shows the native dialog and imports the file itself
     if (ctx.connectionMode === 'jcef') {
       let loadedPath: string | null = null;
+      let openedRecording = false;
       const loaded = await syncBaselineWithCore(dispatch, async () => {
         const response = await CoreCommands.loadState(filePath);
         if (response?.status === 'cancelled') return false;
+        if (response?.recording) {
+          // A .gsrec was chosen: it opened in replay mode and the project stays as it is
+          openedRecording = true;
+          dispatch({ type: 'SET_REPLAY', payload: response.recording });
+          return false;
+        }
         loadedPath = response?.filePath ?? null;
         return true;
       });
-      if (!loaded) return false;
+      if (!loaded || openedRecording) return false;
 
       const fileName = loadedPath ? fileNameFromPath(loadedPath) : null;
       dispatch({ type: 'SET_FILE_INFO', payload: { fileName, filePath: loadedPath, fileHandle: null } });

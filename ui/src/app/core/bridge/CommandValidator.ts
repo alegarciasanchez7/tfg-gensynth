@@ -126,6 +126,36 @@ const validateUpdateRecording: PayloadValidator = (read) => {
   return requireStringField(read, 'path', 'El comando UPDATE_RECORDING requiere path para grabar');
 };
 
+/** OPEN_RECORDING: an optional path (without it, the desktop app shows its open dialog). */
+const validateOpenRecording: PayloadValidator = (read) => {
+  const filePath = read('filePath');
+  return filePath === undefined || (typeof filePath === 'string' && filePath.trim().length > 0)
+    ? null
+    : new Error('filePath must be the path of a .gsrec file');
+};
+
+/** GET_REPLAY_MESSAGES: a row offset >= 0, a limit of 1..500 and optional filters. */
+const validateGetReplayMessages: PayloadValidator = (read) => {
+  const offset = read('offset');
+  const limit = read('limit');
+  if (!(Number.isInteger(offset) && (offset as number) >= 0)) {
+    return new Error('offset must be an integer >= 0');
+  }
+  if (!(Number.isInteger(limit) && (limit as number) >= 1 && (limit as number) <= 500)) {
+    return new Error('limit must be an integer between 1 and 500');
+  }
+  const flows = read('flows');
+  if (flows !== undefined && !isIdList(flows)) {
+    return new Error('flows must be a list of flow ids');
+  }
+  const results = read('results');
+  if (results !== undefined && !(Array.isArray(results) && results.every((r) => RECORDING_RESULTS.has(r)))) {
+    return new Error('results must list sent, failed or dropped');
+  }
+  const text = read('text');
+  return text === undefined || typeof text === 'string' ? null : new Error('text must be a string');
+};
+
 const requireGroupId: PayloadValidator = (read, type) =>
   requireStringField(read, 'groupId', `El comando ${type} requiere groupId`);
 
@@ -152,6 +182,9 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
   UPDATE_RECORDING: validateUpdateRecording,
   OPEN_RECORDING_FOLDER: (read) =>
     requireStringField(read, 'path', 'El comando OPEN_RECORDING_FOLDER requiere path'),
+  OPEN_RECORDING: validateOpenRecording,
+  CLOSE_RECORDING: noPayload,
+  GET_REPLAY_MESSAGES: validateGetReplayMessages,
   START_GROUP: requireGroupId,
   STOP_GROUP: requireGroupId,
   PAUSE_GROUP: requireGroupId,

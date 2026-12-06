@@ -8,6 +8,7 @@ import { logsReducer } from './logsSlice';
 import { metricsReducer } from './metricsSlice';
 import { settingsReducer } from './settingsSlice';
 import { updateReducer } from './updateSlice';
+import { replayReducer } from './replaySlice';
 import { DEFAULT_PROJECT_SETTINGS } from '../../core/tickSettings';
 import { normalizeVariableListFromCore } from '../variableNormalization';
 import {
@@ -367,6 +368,7 @@ function reduceSlices(state: AppState, action: AppAction): AppState {
   newState = metricsReducer(newState, action);
   newState = settingsReducer(newState, action);
   newState = updateReducer(newState, action);
+  newState = replayReducer(newState, action);
   return newState;
 }
 

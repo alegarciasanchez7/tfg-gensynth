@@ -25,6 +25,9 @@ import { openExternalUrl } from './core/jcef';
 import { bridge, CoreCommands } from './core/bridge';
 import type { Group, SharedOutput, Variable } from './types';
 import type { DiscardItemType } from './context/actions/discardActions';
+import { ReplayView } from './components/replay/ReplayView';
+import { OpenRecordingDialog } from './components/replay/OpenRecordingDialog';
+import { RECORDING_FILE_EXTENSION } from './core/recordingFiles';
 
 /** Name of the variable, group, flow or output whose changes the discard shortcut discards. */
 function findDiscardTargetName(
@@ -58,6 +61,7 @@ export default function App() {
   const { state, actions } = useApp();
   const [pendingAction, setPendingAction] = useState<PendingProjectAction | null>(null);
   const [isDiscardAllOpen, setIsDiscardAllOpen] = useState(false);
+  const [isOpenRecordingOpen, setIsOpenRecordingOpen] = useState(false);
   const isSavingRef = useRef(false);
 
   const {
@@ -156,22 +160,42 @@ export default function App() {
     }
   };
 
+  // A recording opens in replay mode: the desktop app shows its open dialog, the browser asks for
+  // the path (it cannot give the path of a picked file and the Core reads the file itself)
+  const handleOpenRecordingRequest = () => {
+    if (connectionMode === 'jcef') {
+      void actions.openRecording();
+    } else {
+      setIsOpenRecordingOpen(true);
+    }
+  };
+
+  const handleOpenRecordingPath = async (filePath: string) => {
+    const opened = await actions.openRecording(filePath);
+    if (opened) setIsOpenRecordingOpen(false);
+    return opened;
+  };
+
   // A project sent from outside (`edit` in the command line, a double click on a .gsynth) goes
-  // through the same steps as Load and New, asking first when there are unsaved changes
+  // through the same steps as Load and New, asking first when there are unsaved changes. A
+  // recording (.gsrec) opens in replay mode at once: the project stays loaded as it is
   const isDirtyRef = useRef(isDirty);
   useEffect(() => {
     isDirtyRef.current = isDirty;
   }, [isDirty]);
   const loadProjectState = actions.loadProjectState;
+  const openRecording = actions.openRecording;
   useEffect(() => bridge.on('open-project-requested', ({ filePath }) => {
-    if (!filePath) {
+    if (filePath?.toLowerCase().endsWith(RECORDING_FILE_EXTENSION)) {
+      void openRecording(filePath);
+    } else if (!filePath) {
       setPendingAction({ reason: 'new' });
     } else if (isDirtyRef.current) {
       setPendingAction({ reason: 'load', filePath });
     } else {
       void loadProjectState(undefined, filePath);
     }
-  }), [loadProjectState]);
+  }), [loadProjectState, openRecording]);
 
   // The user closed the desktop window: close it at once when there is nothing to lose, otherwise
   // ask with the same dialog as Load and New (the Core waits for the answer, see CLOSE_WINDOW)
@@ -265,85 +289,105 @@ export default function App() {
         onCancel={() => setPendingAction(null)}
       />
 
-      {/* ── Header ────────────────────────────────── */}
-      <Header
-        systemStatus={systemStatus}
-        onStatusToggle={actions.toggleSystem}
-        onNewProject={handleNewProjectRequest}
-        onLoadProject={handleLoadProjectRequest}
-        onSaveProject={actions.saveProjectState}
-        onSaveAsProject={actions.saveProjectStateAs}
-        currentFileName={currentFileName}
-        isDirty={isDirty}
-        latestConnectors={latestConnectors}
-        connectorHealthSummary={connectorHealthSummary}
-        variables={variables}
-        availableUpdateVersion={
-          state.availableUpdate && state.availableUpdate.latestVersion !== state.skippedUpdateVersion
-            ? state.availableUpdate.latestVersion
-            : null
-        }
-        onShowUpdate={() => actions.setUpdateDialogOpen(true)}
-        recordControl={<RecordButton />}
+      <OpenRecordingDialog
+        isOpen={isOpenRecordingOpen}
+        onCancel={() => setIsOpenRecordingOpen(false)}
+        onOpen={handleOpenRecordingPath}
       />
 
-      {/* ── Compact telemetry bar ───────────────────── */}
-      <ResourceBar />
-
-      {/* ── Main 3-column layout ────────────────────── */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left: Groups & Flows */}
-        <LeftPanel
-          groups={groups}
-          variables={variables}
-          selection={selection}
-          formatTemplate={mergedTemplates}
+      {state.replay ? (
+        // Replay mode: a recording instead of the editor (the project stays loaded behind it)
+        <ReplayView
+          key={state.replay.path}
+          recording={state.replay}
+          onOpen={handleOpenRecordingRequest}
+          onBack={() => { void actions.closeRecording(); }}
+          fetchPage={actions.getReplayMessages}
+        />
+      ) : (
+        <>
+        {/* ── Header ────────────────────────────────── */}
+        <Header
+          systemStatus={systemStatus}
+          onStatusToggle={actions.toggleSystem}
+          onNewProject={handleNewProjectRequest}
+          onLoadProject={handleLoadProjectRequest}
+          onSaveProject={actions.saveProjectState}
+          onSaveAsProject={actions.saveProjectStateAs}
+          currentFileName={currentFileName}
+          isDirty={isDirty}
           latestConnectors={latestConnectors}
-          onSelectGroup={actions.selectGroup}
-          onSelectFlow={actions.selectFlow}
-          onToggleGroup={actions.toggleGroupExpanded}
-          onCreateGroup={actions.createGroup}
-          onDeleteGroup={actions.deleteGroup}
-          onCreateFlow={actions.createFlow}
-          onUpdateGroupConfig={actions.updateGroupConfig}
-          onUpdateFlowConfig={actions.updateFlowConfig}
-          onCloneGroup={actions.cloneGroup}
-          onCloneFlow={actions.cloneFlow}
-          onDeleteFlow={actions.deleteFlow}
-          onReorderGroups={actions.reorderGroups}
-          groupsRunSequentially={state.settings.groupsMode === 'sequential'}
-          outputs={state.outputs}
-          onCreateOutput={actions.createOutput}
-        />
-
-        {/* Center: Dynamic Workspace */}
-        <Workspace
-          selection={selection}
-          groups={groups}
+          connectorHealthSummary={connectorHealthSummary}
           variables={variables}
-          onSelectGroup={actions.selectGroup}
-          onSelectFlow={actions.selectFlow}
-          formatTemplate={mergedTemplates}
-          onFormatChange={actions.setFormatTemplate}
-          onClearVariableSelection={actions.clearVariableSelection}
-          onClearSelection={actions.clearSelection}
+          availableUpdateVersion={
+            state.availableUpdate && state.availableUpdate.latestVersion !== state.skippedUpdateVersion
+              ? state.availableUpdate.latestVersion
+              : null
+          }
+          onShowUpdate={() => actions.setUpdateDialogOpen(true)}
+          recordControl={<RecordButton />}
+          onOpenRecording={handleOpenRecordingRequest}
         />
 
-        {/* Right: Variables */}
-        <RightPanel
-          variables={variables}
-          selection={selection}
-          onSelectVariable={actions.selectVariable}
-          onInsertVariable={actions.insertVariable}
-        />
-      </div>
+        {/* ── Compact telemetry bar ───────────────────── */}
+        <ResourceBar />
 
-      {/* ── Bottom: Logs / Stats / Preview ─────────── */}
-      <BottomPanel
-        tab={bottomTab}
-        onTabChange={actions.setBottomTab}
-        systemStatus={systemStatus}
-      />
+        {/* ── Main 3-column layout ────────────────────── */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* Left: Groups & Flows */}
+          <LeftPanel
+            groups={groups}
+            variables={variables}
+            selection={selection}
+            formatTemplate={mergedTemplates}
+            latestConnectors={latestConnectors}
+            onSelectGroup={actions.selectGroup}
+            onSelectFlow={actions.selectFlow}
+            onToggleGroup={actions.toggleGroupExpanded}
+            onCreateGroup={actions.createGroup}
+            onDeleteGroup={actions.deleteGroup}
+            onCreateFlow={actions.createFlow}
+            onUpdateGroupConfig={actions.updateGroupConfig}
+            onUpdateFlowConfig={actions.updateFlowConfig}
+            onCloneGroup={actions.cloneGroup}
+            onCloneFlow={actions.cloneFlow}
+            onDeleteFlow={actions.deleteFlow}
+            onReorderGroups={actions.reorderGroups}
+            groupsRunSequentially={state.settings.groupsMode === 'sequential'}
+            outputs={state.outputs}
+            onCreateOutput={actions.createOutput}
+          />
+
+          {/* Center: Dynamic Workspace */}
+          <Workspace
+            selection={selection}
+            groups={groups}
+            variables={variables}
+            onSelectGroup={actions.selectGroup}
+            onSelectFlow={actions.selectFlow}
+            formatTemplate={mergedTemplates}
+            onFormatChange={actions.setFormatTemplate}
+            onClearVariableSelection={actions.clearVariableSelection}
+            onClearSelection={actions.clearSelection}
+          />
+
+          {/* Right: Variables */}
+          <RightPanel
+            variables={variables}
+            selection={selection}
+            onSelectVariable={actions.selectVariable}
+            onInsertVariable={actions.insertVariable}
+          />
+        </div>
+
+        {/* ── Bottom: Logs / Stats / Preview ─────────── */}
+        <BottomPanel
+          tab={bottomTab}
+          onTabChange={actions.setBottomTab}
+          systemStatus={systemStatus}
+        />
+        </>
+      )}
 
       <ConfirmDeleteDialog
         open={isDiscardAllOpen}

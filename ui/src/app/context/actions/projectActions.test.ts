@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AppAction } from '../reducer';
+import { openedRecording } from '../../../test/replayFixtures';
 
 const loadState = vi.fn();
 const getInitialState = vi.fn();
@@ -43,6 +44,19 @@ describe('loadProjectState in desktop mode', () => {
       type: 'SET_FILE_INFO',
       payload: { fileName: 'plant.gsynth', filePath: '/p/plant.gsynth', fileHandle: null },
     });
+  });
+
+  it('opens a recording chosen in Load in replay mode and keeps the project', async () => {
+    const recording = openedRecording();
+    loadState.mockResolvedValue({ status: 'ok', result: 'recording_opened', recording });
+    const dispatched: AppAction[] = [];
+
+    const loaded = await loadProjectState(context(dispatched), undefined, recording.path);
+
+    expect(loaded).toBe(false);
+    expect(dispatched).toContainEqual({ type: 'SET_REPLAY', payload: recording });
+    expect(dispatched.some((action) => action.type === 'SET_FILE_INFO')).toBe(false);
+    expect(getInitialState).not.toHaveBeenCalled();
   });
 
   it('opens the dialog when no file is given', async () => {

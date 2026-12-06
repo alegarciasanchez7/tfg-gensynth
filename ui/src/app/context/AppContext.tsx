@@ -30,6 +30,7 @@ import * as templateActions from './actions/templateActions';
 import * as discardActions from './actions/discardActions';
 import * as settingsActions from './actions/settingsActions';
 import * as recordingActions from './actions/recordingActions';
+import * as replayActions from './actions/replayActions';
 import { recordingProjectName } from '../core/recordingFiles';
 import * as updateActions from './actions/updateActions';
 
@@ -405,6 +406,18 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
   );
   const dismissLastRecording = useCallback(() => dispatch({ type: 'SET_LAST_RECORDING', payload: null }), []);
 
+  // Replay mode
+  const openRecording = useCallback(
+    (filePath?: string) => replayActions.openRecording(recordingContext())(filePath),
+    [recordingContext]
+  );
+  const closeRecording = useCallback(() => replayActions.closeRecording(recordingContext())(), [recordingContext]);
+  const getReplayMessages = useCallback(
+    (query: Parameters<AppContextValue['actions']['getReplayMessages']>[0]) =>
+      replayActions.getReplayMessages(recordingContext())(query),
+    [recordingContext]
+  );
+
   // UI / Logs
   const setBottomTab = useCallback((tab: 'logs' | 'stats' | 'preview') => {
     dispatch({ type: 'SET_BOTTOM_TAB', payload: tab });
@@ -451,6 +464,9 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       pickRecordingFile,
       openRecordingFolder,
       dismissLastRecording,
+      openRecording,
+      closeRecording,
+      getReplayMessages,
       checkForUpdates,
       installUpdate,
       cancelUpdate,
@@ -482,6 +498,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
     saveProjectStateAs, discardItemChanges, discardAllChanges, setAutoSave, setAutoSaveInterval,
     updateTickSettings, updateGroupsMode, setOutputFolder, openOutputFolder, checkForUpdates, installUpdate, cancelUpdate,
     updateRecording, pickRecordingFile, openRecordingFolder, dismissLastRecording,
+    openRecording, closeRecording, getReplayMessages,
     setUpdateDialogOpen, skipUpdateVersion, setCheckUpdatesAtStartup, clearUpdateStatus,
     selectGroup, selectOutput, selectFlow, selectVariable, clearVariableSelection, clearSelection,
     toggleGroupExpanded, startGroup, stopGroup, crudActions, getVariables, setFormatTemplate,

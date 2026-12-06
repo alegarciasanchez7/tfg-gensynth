@@ -52,13 +52,15 @@ interface LogsViewProps {
   lastRecording?: RecordingSaved | null;
   /** Shows the folder of a recording in the file explorer. */
   onShowRecordingInFolder?: (path: string) => void;
+  /** Opens the saved recording in replay mode. */
+  onOpenRecordingInReplay?: (path: string) => void;
   /** Hides the recording saved line. */
   onDismissRecording?: () => void;
 }
 
 export function LogsView({
   entries, connectorHealthSummary, groups, onClear, sessionOutputDir = null, onOpenSessionFolder,
-  lastRecording = null, onShowRecordingInFolder, onDismissRecording,
+  lastRecording = null, onShowRecordingInFolder, onOpenRecordingInReplay, onDismissRecording,
 }: Readonly<LogsViewProps>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -167,6 +169,7 @@ export function LogsView({
         <RecordingSavedBar
           recording={lastRecording}
           onShowInFolder={onShowRecordingInFolder}
+          onOpenInReplay={onOpenRecordingInReplay}
           onDismiss={onDismissRecording}
         />
       )}

@@ -1,5 +1,5 @@
 import { useState, useMemo, type ReactNode } from 'react';
-import { Power, Square, FolderOpen, Save, Settings, Package, Plus, FilePlus, MessageSquare, Download } from 'lucide-react';
+import { Power, Square, FolderOpen, Save, Settings, Package, Plus, FilePlus, MessageSquare, Download, History } from 'lucide-react';
 import type { SystemStatus, ConnectorHealthSummary, Variable } from '../../../types';
 import type { ConnectorPluginDescriptor } from '../../../core/types';
 import { PluginImportPanel } from './PluginImportPanel';
@@ -30,6 +30,8 @@ interface HeaderProps {
   onShowUpdate?: () => void;
   /** The REC control shown next to START. */
   recordControl?: ReactNode;
+  /** Opens a recording (.gsrec) in replay mode. */
+  onOpenRecording?: () => void;
 }
 
 const systemStatusCfg: Record<SystemStatus, { color: string; dot: string; label: string; pulse: boolean }> = {
@@ -86,6 +88,7 @@ export function Header({
   availableUpdateVersion = null,
   onShowUpdate,
   recordControl = null,
+  onOpenRecording,
 }: Readonly<HeaderProps>) {
   const [showSettings, setShowSettings] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
@@ -191,6 +194,16 @@ export function Header({
         >
           <FolderOpen size={12} /> Load
         </button>
+        {onOpenRecording && (
+          <button
+            onClick={onOpenRecording}
+            disabled={loadingState}
+            title="Open a recording (.gsrec) to look at its messages and replay them"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[var(--c-br1)] text-xs text-[var(--c-tx3)] hover:text-[var(--c-tx1)] hover:border-[var(--c-br3)] hover:bg-[var(--c-bg5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <History size={12} /> Replay
+          </button>
+        )}
         <button
           onClick={() => runFileAction(onSaveProject, 'Save')}
           disabled={loadingState}

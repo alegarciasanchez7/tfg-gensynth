@@ -19,7 +19,7 @@ import type {
   OpenProjectRequestedPayload,
   OutputMonitorPayload,
 } from '../types';
-import type { ProjectSettings, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
+import type { ProjectSettings, RecordingOpened, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
 
 export type EventCallback<T = unknown> = (data: T) => void;
 
@@ -80,6 +80,9 @@ export const SUPPORTED_COMMANDS = new Set<UICommandType>([
   'UPDATE_RECORDING',
   'PICK_RECORDING_FILE',
   'OPEN_RECORDING_FOLDER',
+  'OPEN_RECORDING',
+  'CLOSE_RECORDING',
+  'GET_REPLAY_MESSAGES',
 ]);
 
 /**
@@ -92,6 +95,8 @@ export const USER_DIALOG_COMMANDS: ReadonlySet<UICommandType> = new Set<UIComman
   'SAVE_STATE',
   'PICK_DIRECTORY',
   'PICK_RECORDING_FILE',
+  // Its open dialog (desktop), then reading the whole file, which takes a while for large recordings
+  'OPEN_RECORDING',
 ]);
 
 export interface EventMap {
@@ -127,5 +132,9 @@ export interface EventMap {
   'recording-status': RecordingStatus;
   /** A recording was closed (STOP): its file and totals. */
   'recording-saved': RecordingSaved;
+  /** A recording was opened: the app goes to replay mode. */
+  'recording-opened': RecordingOpened;
+  /** The open recording was closed: the app goes back to the editor. */
+  'recording-closed': Record<string, never>;
   'NATIVE_FILE_DROPPED': { filename: string; base64: string };
 }

@@ -36,6 +36,11 @@ vi.mock('./core/bridge', () => ({
   },
 }));
 vi.mock('./components/common/ConfirmDeleteDialog', () => ({ ConfirmDeleteDialog: () => null }));
+vi.mock('./components/replay/ReplayView', () => ({
+  ReplayView: (props: { recording: { fileName: string }; onBack: () => void }) => (
+    <button type="button" onClick={props.onBack}>replaying {props.recording.fileName}</button>
+  ),
+}));
 vi.mock('sonner', () => ({ Toaster: () => null, toast: { info: vi.fn() } }));
 
 import { act } from '@testing-library/react';
@@ -112,6 +117,22 @@ describe('App', () => {
       expect(loadProjectState).toHaveBeenCalledWith(undefined, '/p/plant.gsynth');
     });
 
+    it('opens a recording in replay mode without asking about the project', () => {
+      const openRecording = vi.fn().mockResolvedValue(true);
+      loadProjectState.mockReset();
+      mockUseApp.mockReturnValue({
+        state: { isDark: false, isDirty: true, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined, settings: { groupsMode: 'parallel' } },
+        actions: { loadProjectState, openRecording, newProjectState: vi.fn(), saveProjectState: vi.fn() },
+      });
+      render(<App />);
+
+      act(() => listeners['open-project-requested']({ filePath: '/r/plant.GSREC' }));
+
+      expect(openRecording).toHaveBeenCalledWith('/r/plant.GSREC');
+      expect(loadProjectState).not.toHaveBeenCalled();
+      expect(dialog.props?.isOpen).toBe(false);
+    });
+
     it('goes through New when no file is sent', () => {
       renderWith(false);
 
@@ -171,6 +192,22 @@ describe('App', () => {
       window.dispatchEvent(closing);
       expect(closing.defaultPrevented).toBe(false);
     });
+  });
+
+  it('shows the replay mode instead of the editor while a recording is open', async () => {
+    const closeRecording = vi.fn().mockResolvedValue(undefined);
+    mockUseApp.mockReturnValue({
+      state: {
+        isDark: false, isDirty: false, selection: { type: 'none' }, groups: [], variables: [], dirtyItems: undefined,
+        settings: { groupsMode: 'parallel' }, replay: { path: '/r/plant.gsrec', fileName: 'plant.gsrec' },
+      },
+      actions: { closeRecording, getReplayMessages: vi.fn() },
+    });
+    const { getByRole } = render(<App />);
+
+    await act(async () => getByRole('button', { name: 'replaying plant.gsrec' }).click());
+
+    expect(closeRecording).toHaveBeenCalled();
   });
 
   it('stops listening once unmounted', () => {

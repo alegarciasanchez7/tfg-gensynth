@@ -171,6 +171,7 @@ describe('MessageHandler typed events', () => {
       ['UPDATE_STATUS', 'update-status'],
       ['RECORDING_STATUS', 'recording-status'],
       ['RECORDING_SAVED', 'recording-saved'],
+      ['RECORDING_OPENED', 'recording-opened'],
     ];
     for (const [type, event] of events) {
       handler.handleMessage(JSON.stringify({ type, timestamp: 1, payload }));
@@ -179,6 +180,9 @@ describe('MessageHandler typed events', () => {
 
     handler.handleMessage(JSON.stringify({ type: 'CLOSE_REQUESTED', timestamp: 1 }));
     expect(emit).toHaveBeenCalledWith('close-requested', {});
+
+    handler.handleMessage(JSON.stringify({ type: 'RECORDING_CLOSED', timestamp: 1, payload: {} }));
+    expect(emit).toHaveBeenCalledWith('recording-closed', {});
 
     handler.handleMessage(JSON.stringify({ type: 'FLOWS_METRICS', timestamp: 1, payload: { flows: [{ flowId: 'f1' }] } }));
     handler.handleMessage(JSON.stringify({ type: 'FLOWS_METRICS', timestamp: 1 }));

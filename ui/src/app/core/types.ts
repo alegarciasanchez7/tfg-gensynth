@@ -1,4 +1,4 @@
-import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingResult, RecordingStatus, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
+import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingOpened, RecordingResult, RecordingStatus, ReplayMessage, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
 
 /**
  * Tipos para la comunicación con el Core Java
@@ -42,7 +42,9 @@ export type CoreMessageType =
   | 'OUTPUT_MONITOR'
   | 'RECORDING_STATUS'
   | 'RECORDING_SAVED'
-  | 'PICK_RECORDING_FILE_RESULT';
+  | 'PICK_RECORDING_FILE_RESULT'
+  | 'RECORDING_OPENED'
+  | 'RECORDING_CLOSED';
 
 export interface CoreMessage<T = unknown> {
   type: CoreMessageType;
@@ -246,7 +248,10 @@ export type UICommandType =
   | 'OPEN_OUTPUT_FILE'
   | 'UPDATE_RECORDING'
   | 'PICK_RECORDING_FILE'
-  | 'OPEN_RECORDING_FOLDER';
+  | 'OPEN_RECORDING_FOLDER'
+  | 'OPEN_RECORDING'
+  | 'CLOSE_RECORDING'
+  | 'GET_REPLAY_MESSAGES';
 
 export interface StartGroupCommandPayload {
   groupId: string;
@@ -526,6 +531,8 @@ export interface StateFileResponsePayload {
   status: 'ok' | 'cancelled' | 'error';
   result?: string;
   filePath?: string;
+  /** Desktop LOAD_STATE of a .gsrec file: it was opened in replay mode (result 'recording_opened'). */
+  recording?: RecordingOpened;
 }
 
 /**
@@ -591,6 +598,40 @@ export interface OpenRecordingFolderCommandPayload {
   path: string;
 }
 
+/** OPEN_RECORDING: opens a .gsrec in replay mode; without filePath the desktop app shows its open dialog. */
+export interface OpenRecordingCommandPayload {
+  filePath?: string;
+}
+
+/** Answer of OPEN_RECORDING: the opened recording, or cancelled (desktop dialog). */
+export interface OpenRecordingResponsePayload {
+  status: 'ok' | 'cancelled';
+  result?: string;
+  recording?: RecordingOpened;
+}
+
+/** GET_REPLAY_MESSAGES: rows of the replay feed among the messages that pass the filters. */
+export interface GetReplayMessagesCommandPayload {
+  /** First row of the filtered list, from 0. */
+  offset: number;
+  /** Most rows, up to 500. */
+  limit: number;
+  /** Flows to keep (empty or missing = all). */
+  flows?: string[];
+  /** Results to keep (empty or missing = all). */
+  results?: RecordingResult[];
+  /** Text the message must contain (case-insensitive). */
+  text?: string;
+}
+
+/** Answer of GET_REPLAY_MESSAGES. */
+export interface ReplayMessagesResponsePayload {
+  offset: number;
+  /** How many messages pass the filters. */
+  matched: number;
+  messages: ReplayMessage[];
+}
+
 export interface UICommandPayloadMap {
   START_SYSTEM: undefined;
   STOP_SYSTEM: undefined;
@@ -639,6 +680,9 @@ export interface UICommandPayloadMap {
   UPDATE_RECORDING: UpdateRecordingCommandPayload;
   PICK_RECORDING_FILE: PickRecordingFileCommandPayload | undefined;
   OPEN_RECORDING_FOLDER: OpenRecordingFolderCommandPayload;
+  OPEN_RECORDING: OpenRecordingCommandPayload | undefined;
+  CLOSE_RECORDING: undefined;
+  GET_REPLAY_MESSAGES: GetReplayMessagesCommandPayload;
 }
 
 export interface UICommand<T extends UICommandType = UICommandType> {
@@ -700,6 +744,8 @@ export interface InitialStatePayload {
   outputs?: SharedOutput[];
   /** REC state (optional for cores older than 0.7.0). */
   recording?: RecordingStatus;
+  /** The recording open in replay mode, or null in the editor (optional for cores older than 0.7.0). */
+  replay?: RecordingOpened | null;
 }
 
 export interface GroupState {

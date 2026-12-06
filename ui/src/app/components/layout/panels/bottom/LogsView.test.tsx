@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Group } from '../../../../types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LogsView } from './LogsView';
 
 describe('LogsView', () => {
@@ -48,5 +48,18 @@ describe('LogsView', () => {
 
     expect(screen.queryByText('a message')).not.toBeInTheDocument();
     expect(screen.getByText('/home/ana/GenSynth/OUTPUT_FILES_1')).toBeInTheDocument();
+  });
+
+  it('opens the last recording in replay mode', () => {
+    const onOpenRecordingInReplay = vi.fn();
+    const saved = { path: '/r/plant.gsrec', messages: 3, sent: 3, failed: 0, dropped: 0, durationMs: 1000, bytes: 90 };
+    render(
+      <LogsView entries={[]} connectorHealthSummary={[]} groups={[]} lastRecording={saved}
+        onOpenRecordingInReplay={onOpenRecordingInReplay} />,
+    );
+
+    fireEvent.click(screen.getByLabelText('Open recording in replay'));
+
+    expect(onOpenRecordingInReplay).toHaveBeenCalledWith('/r/plant.gsrec');
   });
 });

@@ -7,7 +7,7 @@ import { createContext } from 'react';
 import type React from 'react';
 import type { Group, OutputMode, RecordingResult, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
 import type { PickedProjectFile } from '../core/fileStorage';
-import type { UpdateCheckPayload } from '../core/types';
+import type { GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, UpdateCheckPayload } from '../core/types';
 import type { AppAction, AppState } from './reducer';
 import type { CreateFlowHandler, CreateOutputOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
 
@@ -50,6 +50,14 @@ export interface AppContextValue {
     openRecordingFolder: (path: string) => Promise<void>;
     /** Hides the "Recording saved" bar of the Logs tab. */
     dismissLastRecording: () => void;
+
+    // Replay mode: a .gsrec open instead of the editor
+    /** Opens a recording (desktop: a dialog when no path is given); true when it opened. */
+    openRecording: (filePath?: string) => Promise<boolean>;
+    /** Closes the open recording: back to the editor. */
+    closeRecording: () => Promise<void>;
+    /** A page of the replay feed; null when it could not be read. */
+    getReplayMessages: (query: GetReplayMessagesCommandPayload) => Promise<ReplayMessagesResponsePayload | null>;
 
     // Updates: nothing is downloaded or installed unless the user asks for it
     checkForUpdates: (options: { silent: boolean }) => Promise<UpdateCheckPayload | null>;

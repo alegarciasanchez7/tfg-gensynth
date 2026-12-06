@@ -411,6 +411,86 @@ export interface RecordingSaved {
   bytes: number;
 }
 
+/** An output as written in a recording header: its passwords are null and listed in secretFields. */
+export interface RecordedOutput {
+  id: string;
+  name: string;
+  technology: string;
+  connectorConfig: Record<string, unknown>;
+  secretFields: string[];
+}
+
+/** Header of a .gsrec file: the project as it was when the run started. Mirrors the Recorder header. */
+export interface RecordingHeader {
+  format: string;
+  version: string;
+  gensynth?: string;
+  project?: string | null;
+  /** When the recording started, in epoch milliseconds. */
+  startedAt?: number;
+  results: RecordingResult[];
+  groups: { id: string; name: string }[];
+  flows: { id: string; name: string; groupId?: string; outputId?: string | null; format?: string }[];
+  outputs: RecordedOutput[];
+  variables: { id: string; name: string; type: string; scope?: string; flowId?: string | null; groupId?: string | null }[];
+}
+
+/** A flow of an opened recording, with its recorded messages. */
+export interface RecordingFlowInfo {
+  id: string;
+  name: string;
+  groupId: string | null;
+  outputId: string | null;
+  messages: number;
+}
+
+/** The messages of a recording over time, in equal intervals. Mirrors RecordingTimeline. */
+export interface RecordingTimeline {
+  startMs: number;
+  binMs: number;
+  total: number[];
+  failed: number[];
+}
+
+/** A recording open in replay mode (RECORDING_OPENED). */
+export interface RecordingOpened {
+  path: string;
+  fileName: string;
+  bytes: number;
+  header: RecordingHeader;
+  /** False when the file has no footer (GenSynth closed while recording). */
+  complete: boolean;
+  messages: number;
+  sent: number;
+  failed: number;
+  dropped: number;
+  /** Time of the first message, in epoch milliseconds. */
+  firstTime: number;
+  durationMs: number;
+  flows: RecordingFlowInfo[];
+  timeline: RecordingTimeline;
+}
+
+/** One message of the replay feed (GET_REPLAY_MESSAGES). Mirrors RecordedMessage. */
+export interface ReplayMessage {
+  /** Order in the recording, from 1. */
+  n: number;
+  /** When the output received it, in epoch milliseconds. */
+  t: number;
+  /** Milliseconds since the message before it. */
+  dt: number;
+  tick: number;
+  groupId: string;
+  flowId: string;
+  outputId: string;
+  result: RecordingResult;
+  error?: string;
+  /** Exact text sent, or null when it could not be generated. */
+  text: string | null;
+  /** Value of each variable by name. */
+  values: Record<string, unknown>;
+}
+
 /** A newer release the user may install. Mirrors UpdateCheck in the Core. */
 export interface UpdateInfo {
   currentVersion: string;

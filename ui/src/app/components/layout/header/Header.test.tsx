@@ -32,9 +32,14 @@ vi.mock('./PluginImportPanel', () => ({
 
 import { Header } from './Header';
 
-function renderHeader(currentFileName: string | null, update: { version: string | null; onShow?: () => void } = { version: null }) {
+function renderHeader(
+  currentFileName: string | null,
+  update: { version: string | null; onShow?: () => void } = { version: null },
+  onOpenRecording?: () => void,
+) {
   return render(
     <Header
+      onOpenRecording={onOpenRecording}
       availableUpdateVersion={update.version}
       onShowUpdate={update.onShow}
       systemStatus="stopped"
@@ -65,6 +70,18 @@ describe('Header', () => {
 
     renderHeader(null);
     expect(screen.queryByRole('button', { name: /Update available/ })).not.toBeInTheDocument();
+  });
+
+  it('opens a recording from the Replay button, shown only when it can be used', () => {
+    const onOpenRecording = vi.fn();
+    renderHeader(null, { version: null }, onOpenRecording);
+
+    fireEvent.click(screen.getByRole('button', { name: /Replay/ }));
+    expect(onOpenRecording).toHaveBeenCalled();
+    cleanup();
+
+    renderHeader(null);
+    expect(screen.queryByRole('button', { name: /Replay/ })).not.toBeInTheDocument();
   });
 
   it('shows the file name without the project extension and keeps the full name as tooltip', () => {

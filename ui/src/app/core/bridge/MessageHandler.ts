@@ -20,7 +20,7 @@ import type {
   OpenProjectRequestedPayload,
   OutputMonitorPayload,
 } from '../types';
-import type { ProjectSettings, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
+import type { ProjectSettings, RecordingOpened, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
 
 export interface MessageHandlerOptions {
   config: BridgeConfig;
@@ -122,6 +122,12 @@ export class MessageHandler {
         break;
       case 'RECORDING_SAVED':
         this.emit('recording-saved', message.payload as RecordingSaved);
+        break;
+      case 'RECORDING_OPENED':
+        this.emit('recording-opened', message.payload as RecordingOpened);
+        break;
+      case 'RECORDING_CLOSED':
+        this.emit('recording-closed', {});
         break;
     }
   }

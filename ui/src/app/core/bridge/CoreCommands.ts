@@ -1,5 +1,5 @@
 import { bridge } from '../bridge';
-import type { OpenOutputFolderResponsePayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
+import type { GetReplayMessagesCommandPayload, OpenOutputFolderResponsePayload, OpenRecordingResponsePayload, ReplayMessagesResponsePayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
 import type { Group, MonitorTarget, ProjectSettings, SharedOutput, Variable } from '../../types';
 
 export const CoreCommands = {
@@ -94,6 +94,16 @@ export const CoreCommands = {
     bridge.send<'UPDATE_RECORDING', UpdateRecordingResponsePayload>('UPDATE_RECORDING', payload),
   /** Shows the folder of a saved recording in the file explorer. */
   openRecordingFolder: (path: string) => bridge.send('OPEN_RECORDING_FOLDER', { path }),
+
+  // Replay mode
+  /** Opens a .gsrec in replay mode; without a path the desktop app shows its open dialog. */
+  openRecording: (filePath?: string) =>
+    bridge.send<'OPEN_RECORDING', OpenRecordingResponsePayload>('OPEN_RECORDING', filePath ? { filePath } : undefined),
+  /** Closes the open recording: back to the editor. */
+  closeRecording: () => bridge.send('CLOSE_RECORDING'),
+  /** A page of the replay feed. */
+  getReplayMessages: (query: GetReplayMessagesCommandPayload) =>
+    bridge.send<'GET_REPLAY_MESSAGES', ReplayMessagesResponsePayload>('GET_REPLAY_MESSAGES', query),
 
   // Desktop specific
   pickDirectory: () => bridge.send('PICK_DIRECTORY'),
