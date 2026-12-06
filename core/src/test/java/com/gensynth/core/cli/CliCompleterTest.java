@@ -116,7 +116,9 @@ public class CliCompleterTest {
     @Test
     public void missingFoldersAndOtherWordsOfferNothing() {
         assertTrue(values("start missing/").isEmpty());
-        assertTrue(values("start a.gsynth ").isEmpty());
+        // After the project only the recording options
+        assertEquals(Set.of("--record", "--record-results"), Set.copyOf(values("start a.gsynth ")));
+        assertTrue(values("start a.gsynth --record-results ").contains("sent,failed"));
         assertTrue(values("list ").isEmpty());
         assertTrue(values("hello ").isEmpty());
     }

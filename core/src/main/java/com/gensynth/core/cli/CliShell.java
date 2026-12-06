@@ -42,6 +42,8 @@ public class CliShell {
     /** Commands of the help, with their description. */
     private static final String[][] HELP = {
         {"start <file.gsynth|id>", "Start a project file (quote paths with spaces), or again by its id"},
+        {"  --record [file.gsrec]", "Also record its messages in a file to replay them (default: recordings folder)"},
+        {"  --record-results <list>", "Which messages to record: sent,failed,dropped (default sent,failed)"},
         {"see <file.gsynth>", "Show what a project contains, without running it"},
         {"edit <file.gsynth>|new", "Open a project, or a new one, in the desktop application"},
         {"stop <id> | stop all", "Stop a simulation, or every running one"},
@@ -67,7 +69,10 @@ public class CliShell {
     static Set<String> commands(boolean withDesktop) {
         Set<String> names = new LinkedHashSet<>();
         for (String[] command : HELP) {
-            names.add(commandName(command));
+            // Indented rows are options of the command above
+            if (!command[0].startsWith(" ")) {
+                names.add(commandName(command));
+            }
         }
         if (!withDesktop) {
             names.remove(EDIT);
@@ -277,20 +282,21 @@ public class CliShell {
     }
 
     private void start(List<String> args) {
-        if (args.size() != 1) {
-            throw new IllegalArgumentException("Usage: start <file.gsynth> | start <id>");
-        }
-        String target = args.get(0);
+        StartArgs parsed = StartArgs.parse(args, workingDir, userHome);
+        String target = parsed.target();
         Path file = resolvePath(target, workingDir, userHome);
         if (!Files.exists(file) && target.chars().allMatch(Character::isDigit)) {
             // An id: start again the file that ran with it
             file = simulation(Integer.parseInt(target)).configFile();
         }
-        SimulationSnapshot started = manager.start(file);
+        SimulationSnapshot started = manager.start(file, parsed.recording());
         out.println(id(started) + theme.paint(" Started", CliTheme.SUCCESS)
             + String.format(" '%s' (%d groups, %d flows)", started.configFile().getFileName(),
                 started.groups(), started.flows()));
         out.println("    Output folder: " + started.outputDir());
+        if (started.recordingFile() != null) {
+            out.println("    Recording to: " + started.recordingFile());
+        }
         for (String warning : started.warnings()) {
             printWarning(warning);
         }
@@ -574,7 +580,7 @@ public class CliShell {
             if (desktop == null && EDIT.equals(commandName(command))) {
                 continue;
             }
-            out.println("  " + theme.paint(String.format("%-24s", command[0]), CliTheme.PRIMARY) + command[1]);
+            out.println("  " + theme.paint(String.format("%-26s", command[0]), CliTheme.PRIMARY) + command[1]);
         }
         out.println("Press Tab to complete commands, ids and paths.");
     }
@@ -615,6 +621,9 @@ public class CliShell {
             + String.format(" '%s' after %s: %d messages sent, ", stopped.configFile().getFileName(),
                 CliFormat.duration(stopped.uptimeMillis(stopped.stoppedAt())), stopped.messagesSent())
             + theme.paint(stopped.errors() + " errors", stopped.errors() > 0 ? CliTheme.ERROR : CliTheme.PLAIN));
+        if (stopped.recordingFile() != null) {
+            out.println("    Recording saved: " + stopped.recordingFile() + " (" + stopped.recordedMessages() + " messages)");
+        }
     }
 
     /** Lists every reason why a project cannot start, one per line. */

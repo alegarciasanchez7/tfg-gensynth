@@ -525,6 +525,7 @@ public class StateCommandHandler implements CommandHandler {
         payload.put(OUTPUTS, server.toOutputsPayload());
         payload.put(SETTINGS, ctx.getProjectSettings().toPayload());
         payload.put("outputFolder", ctx.outputFolderPayload());
+        payload.put("recording", ctx.getServer().recordingCommandHandler.statusPayload());
         payload.put("metrics", server.systemCommandHandler.buildMetricsPayload(null));
         payload.put("connectorCatalog", ctx.getConnectorCatalogService().listAvailableConnectors());
 

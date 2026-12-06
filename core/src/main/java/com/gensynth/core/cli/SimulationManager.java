@@ -6,17 +6,20 @@ import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.DevicePreferences;
 import com.gensynth.core.config.FolderAccess;
-import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.connectors.runtime.ConnectorCatalogService;
 import com.gensynth.core.connectors.runtime.ConnectorDescriptor;
+import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
+import com.gensynth.core.model.RecordingOptions;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.TickSettings;
 import com.gensynth.core.persistence.ProjectFileFormat;
-
+import com.gensynth.core.recording.RecordingFormat;
+import com.gensynth.core.ws.handler.RecordingCommandHandler;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -180,7 +183,7 @@ public class SimulationManager implements ISimulationManager {
     }
 
     @Override
-    public synchronized SimulationSnapshot start(Path configFile) {
+    public synchronized SimulationSnapshot start(Path configFile, RecordingOptions recording) {
         Path file = resolveProjectFile(configFile);
         Integer knownId = null;
         for (Map.Entry<Integer, HeadlessSimulation> entry : simulations.entrySet()) {
@@ -198,8 +201,12 @@ public class SimulationManager implements ISimulationManager {
         int id = knownId != null ? knownId : nextId;
         List<String> warnings = new ArrayList<>();
         String outputDir = outputFolders.newSession(warnings::add) + "_sim" + id;
+        Path recordingFile = recording == null ? null : recordingFile(recording, file, Path.of(outputDir));
         HeadlessSimulation simulation = new HeadlessSimulation(
             id, file, project, outputDir, warnings, connectorCatalog.get());
+        if (recordingFile != null) {
+            simulation.record(recordingFile, recording.results());
+        }
         simulation.start();
         if (knownId == null) {
             nextId++;
@@ -207,6 +214,36 @@ public class SimulationManager implements ISimulationManager {
         // Replacing the entry keeps its place in the list
         simulations.put(id, simulation);
         return simulation.snapshot();
+    }
+
+    /**
+     * The file of a recording: the one asked for, or {@code recordings/<project>_<date>.gsrec} in
+     * the folder of the output folders (next to the session folder). Its folder is created and
+     * must be writable.
+     */
+    private static Path recordingFile(RecordingOptions recording, Path projectFile, Path sessionFolder) {
+        Path target;
+        if (recording.file() != null) {
+            target = Path.of(RecordingFormat.ensureExtension(recording.file().toAbsolutePath().toString()));
+        } else {
+            String name = projectFile.getFileName().toString();
+            if (name.endsWith(ProjectFileFormat.EXTENSION)) {
+                name = name.substring(0, name.length() - ProjectFileFormat.EXTENSION.length());
+            }
+            Path base = sessionFolder.toAbsolutePath().getParent();
+            target = base.resolve(RecordingCommandHandler.RECORDINGS_FOLDER)
+                .resolve(RecordingFormat.defaultFileName(name, LocalDateTime.now()));
+        }
+        Path folder = target.getParent();
+        try {
+            Files.createDirectories(folder);
+        } catch (IOException | SecurityException e) {
+            throw new IllegalArgumentException(FolderAccess.noPermissionMessage(folder));
+        }
+        if (!FolderAccess.canWriteIn(folder)) {
+            throw new IllegalArgumentException(FolderAccess.noPermissionMessage(folder));
+        }
+        return target;
     }
 
     @Override

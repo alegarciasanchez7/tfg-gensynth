@@ -124,14 +124,14 @@ public class CliShellTest {
             """);
 
         assertTrue(output, output.contains("Error: Unknown command 'hello'"));
-        assertTrue(output, output.contains("Error: Usage: start <file.gsynth>"));
+        assertTrue(output, output.contains("Error: Usage: start <file.gsynth|id> [--record"));
         assertTrue(output, output.contains("Error: Usage: stop <id> | stop all"));
         assertTrue(output, output.contains("Error: Invalid id 'one'"));
         assertTrue(output, output.contains("Error: There is no simulation with id 4"));
         assertTrue(output, output.contains("Error: Usage: list"));
         assertTrue(output, output.contains("Error: Missing closing quote"));
         assertTrue(output, output.contains("Error: File not found: " + workingDir.resolve("missing.gsynth")));
-        assertTrue(output, output.contains("stop <id> | stop all    Stop a simulation, or every running one"));
+        assertTrue(output, output.contains("stop <id> | stop all      Stop a simulation, or every running one"));
         assertTrue(output, output.contains("No simulations yet."));
         assertTrue(output, output.contains("No simulation is running."));
     }

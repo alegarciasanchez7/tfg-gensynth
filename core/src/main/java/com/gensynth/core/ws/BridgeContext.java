@@ -3,6 +3,7 @@ package com.gensynth.core.ws;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.api.IFolderOpener;
 import com.gensynth.core.api.IPluginInstaller;
+import com.gensynth.core.api.IRecorder;
 import com.gensynth.core.api.ITickClock;
 import com.gensynth.core.config.AppPaths;
 import com.gensynth.core.config.DevicePreferences;
@@ -140,17 +141,36 @@ public class BridgeContext {
     /**
      * Sets whether the system is running and starts or stops the global tick clock accordingly.
      * Every start/stop/import path goes through here, so the clock runs exactly while the
-     * system is running.
+     * system is running, and a recording covers exactly one run: it starts when the system goes
+     * from stopped to running and is saved when it goes back to stopped (a pause keeps it open).
      *
      * @param systemRunning true if at least one group is running
      */
     public void setSystemRunning(boolean systemRunning) {
-        server.systemRunning = systemRunning;
-        if (systemRunning) {
-            server.tickClock.start();
-        } else {
-            server.tickClock.stop();
+        // The state lock (taken first by every caller) makes "was it running?" and the change one step
+        synchronized (server.stateLock) {
+            boolean wasRunning = server.systemRunning;
+            server.systemRunning = systemRunning;
+            if (systemRunning) {
+                if (!wasRunning) {
+                    // The recording file opens before the first tick, so no message is missed
+                    server.recordingCommandHandler.onSimulationStarted();
+                }
+                server.tickClock.start();
+            } else {
+                server.tickClock.stop();
+                if (wasRunning) {
+                    server.recordingCommandHandler.onSimulationStopped();
+                }
+            }
         }
+    }
+
+    /**
+     * @return the recorder of simulations (REC)
+     */
+    public IRecorder getRecorder() {
+        return server.recorder;
     }
 
     /**

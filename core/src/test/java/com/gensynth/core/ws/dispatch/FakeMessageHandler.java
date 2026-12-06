@@ -1,6 +1,7 @@
 package com.gensynth.core.ws.dispatch;
 
 import com.gensynth.core.TestWaits;
+import com.gensynth.core.api.GeneratedMessage;
 import com.gensynth.core.api.IFlowMessageHandler;
 import com.gensynth.core.ws.runtime.FlowRuntime;
 import com.gensynth.core.ws.runtime.GroupRuntime;
@@ -38,7 +39,7 @@ class FakeMessageHandler implements IFlowMessageHandler {
     volatile boolean failNextPublish;
 
     @Override
-    public String generate(GroupRuntime group, FlowRuntime flow, long tickNumber) {
+    public GeneratedMessage generate(GroupRuntime group, FlowRuntime flow, long tickNumber) {
         generateThreads.add(Thread.currentThread().getName());
         CountDownLatch latch = blockedGenerations.get(flow.id);
         if (latch != null) {
@@ -53,11 +54,12 @@ class FakeMessageHandler implements IFlowMessageHandler {
         }
         int n = generatedByFlow.computeIfAbsent(flow.id, id -> new AtomicInteger()).incrementAndGet();
         flow.generated.incrementAndGet();
-        return flow.id + n;
+        return GeneratedMessage.of(flow.id + n);
     }
 
     @Override
-    public void publish(GroupRuntime group, FlowRuntime flow, String payload, long groupTick) {
+    public void publish(GroupRuntime group, FlowRuntime flow, GeneratedMessage message, long groupTick) {
+        String payload = message.text();
         publishStarted.add(payload);
         CountDownLatch latch = blockedFlows.get(flow.id);
         if (latch != null) {

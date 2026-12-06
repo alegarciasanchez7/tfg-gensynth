@@ -1,5 +1,6 @@
 package com.gensynth.core.ws.dispatch;
 
+import com.gensynth.core.api.GeneratedMessage;
 import com.gensynth.core.api.IFlowMessageHandler;
 import com.gensynth.core.api.IGroupDispatcher;
 import com.gensynth.core.model.SequentialOrder;
@@ -56,7 +57,7 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
      * A generated message waiting to be published, with the group tick that generated it and what
      * to run once it is published.
      */
-    private record PendingMessage(FlowRuntime flow, String payload, long groupTick, Runnable onDone) {
+    private record PendingMessage(FlowRuntime flow, GeneratedMessage payload, long groupTick, Runnable onDone) {
     }
 
     /**
@@ -151,7 +152,7 @@ public class SequentialGroupDispatcher implements IGroupDispatcher {
      * The slot is given back, and the flow is done, when nothing is queued.
      */
     private boolean generateAndQueue(FlowRuntime flow, long tickNumber, long groupTick, Runnable onFlowDone) {
-        String payload = null;
+        GeneratedMessage payload = null;
         try {
             payload = closed ? null : handler.generate(group, flow, tickNumber);
         } finally {

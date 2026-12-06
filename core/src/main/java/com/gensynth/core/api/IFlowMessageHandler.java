@@ -15,9 +15,9 @@ public interface IFlowMessageHandler {
      * @param flow       the flow
      * @param tickNumber global tick the message belongs to: every flow that generates on the same
      *                   tick gets the same value of a GROUP or GLOBAL variable
-     * @return the payload, or null if generation failed (already reported)
+     * @return the message, or null if generation failed (already reported)
      */
-    String generate(GroupRuntime group, FlowRuntime flow, long tickNumber);
+    GeneratedMessage generate(GroupRuntime group, FlowRuntime flow, long tickNumber);
 
     /**
      * Publishes a generated message through the flow's connector, unless the flow's event loss
@@ -25,11 +25,11 @@ public interface IFlowMessageHandler {
      *
      * @param group     the group that owns the flow
      * @param flow      the flow
-     * @param payload   the generated message
+     * @param message   the generated message
      * @param groupTick simulation ticks since the group started on the tick that generated the
      *                  message (0 = the group's first tick), used by the outage rule
      */
-    void publish(GroupRuntime group, FlowRuntime flow, String payload, long groupTick);
+    void publish(GroupRuntime group, FlowRuntime flow, GeneratedMessage message, long groupTick);
 
     /**
      * Notifies that a flow could not take a due tick because it is still busy

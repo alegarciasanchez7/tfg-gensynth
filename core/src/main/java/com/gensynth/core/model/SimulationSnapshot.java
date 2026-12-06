@@ -23,6 +23,8 @@ import java.util.List;
  * @param ticksPerSecond     ticks of the clock during the last second (0 once stopped)
  * @param networkUpPerSecond bytes sent during the last second (0 once stopped)
  * @param tick               tick settings of its clock
+ * @param recordingFile      the .gsrec file being written (running) or saved (stopped), or null
+ * @param recordedMessages   messages written to that file
  */
 public record SimulationSnapshot(
     int id,
@@ -40,7 +42,9 @@ public record SimulationSnapshot(
     double messagesPerSecond,
     double ticksPerSecond,
     double networkUpPerSecond,
-    TickSettings tick
+    TickSettings tick,
+    String recordingFile,
+    long recordedMessages
 ) {
 
     /** Lifecycle state of a command line simulation. */

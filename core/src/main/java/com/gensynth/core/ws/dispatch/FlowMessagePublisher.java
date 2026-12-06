@@ -1,6 +1,11 @@
 package com.gensynth.core.ws.dispatch;
 
+import com.gensynth.core.api.GeneratedMessage;
 import com.gensynth.core.api.IFlowMessageHandler;
+import com.gensynth.core.api.IRecorder;
+import com.gensynth.core.connectors.runtime.SharedSessionRegistry;
+import com.gensynth.core.recording.RecordedResult;
+import com.gensynth.core.recording.ValueSnapshot;
 import com.gensynth.core.flow.TemplateEngine;
 import com.gensynth.plugin.api.ConnectorSession;
 import com.gensynth.core.ws.BridgeContext;
@@ -11,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -55,37 +61,42 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
     }
 
     @Override
-    public String generate(GroupRuntime group, FlowRuntime flow, long tickNumber) {
+    public GeneratedMessage generate(GroupRuntime group, FlowRuntime flow, long tickNumber) {
         try {
             // Global sequence: {{n}} is unique even across flows running in parallel
             long sequence = ctx.getMessageSequence().incrementAndGet();
+            // Only a recording needs the variable values: without one the engine keeps its own context
+            Map<String, Object> context = ctx.getRecorder().isRecording() ? new HashMap<>() : null;
             String payload = ctx.getTemplateEngine().evaluate(flow.template, sequence, ctx.getVariablesById(),
-                new TemplateEngine.RenderTarget(flow.id, group.id, flow.name, flow.format), null, tickNumber);
+                new TemplateEngine.RenderTarget(flow.id, group.id, flow.name, flow.format), context, tickNumber);
             flow.generated.incrementAndGet();
-            return payload;
+            return new GeneratedMessage(payload, context == null ? Map.of() : ValueSnapshot.of(context, ctx.getVariablesById()));
         } catch (Exception ex) {
             // Error state first, so whoever sees the failed counter also sees the error
             String error = "Message generation failed: " + ex.getMessage();
             markError(flow, error);
             flow.failed.incrementAndGet();
             ctx.getOutputMonitor().add(flow, group, tickNumber, OutputMonitor.Result.FAILED, error, null);
+            record(group, flow, tickNumber, RecordedResult.FAILED, error, null, Map.of());
             return null;
         }
     }
 
     @Override
-    public void publish(GroupRuntime group, FlowRuntime flow, String payload, long groupTick) {
+    public void publish(GroupRuntime group, FlowRuntime flow, GeneratedMessage message, long groupTick) {
         ConnectorSession connector = ctx.getConnectorByFlowId().get(flow.id);
         if (connector == null) {
             // The group was stopped: the message stays as generated but not sent
             return;
         }
+        String payload = message.text();
         // Global tick of the message: the group's first tick plus the ticks since then
         long tick = group.startTick + groupTick;
         if (flow.shouldDrop(groupTick, ThreadLocalRandom.current().nextDouble(100))) {
             // Event loss: the message was generated (and consumed {{n}}) but is never sent
             flow.dropped.incrementAndGet();
             ctx.getOutputMonitor().add(flow, group, tick, OutputMonitor.Result.DROPPED, null, payload);
+            record(group, flow, tick, RecordedResult.DROPPED, null, payload, message.values());
             if (logger.isDebugEnabled() && shouldLog(lastDropLogByFlowId, flow.id, DROP_LOG_THROTTLE_MS)) {
                 logger.debug("[{} - {}] Message dropped by event loss (group tick {})", group.name, flow.name, groupTick);
             }
@@ -96,7 +107,13 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
         long startedAt = System.nanoTime();
         try {
             // The destination (routing key, topic, queue...) is part of the connector configuration
-            connector.send(bytes, HEADERS);
+            if (connector instanceof SharedSessionRegistry.Handle handle && ctx.getRecorder().wants(RecordedResult.SENT)) {
+                // Recorded inside the output's lock: the order of the file is the order the output received
+                handle.send(bytes, HEADERS, () -> record(group, flow, tick, RecordedResult.SENT, null, payload, message.values()));
+            } else {
+                connector.send(bytes, HEADERS);
+                record(group, flow, tick, RecordedResult.SENT, null, payload, message.values());
+            }
         } catch (Exception ex) {
             if (ctx.getConnectorByFlowId().get(flow.id) != connector) {
                 // The group was stopped while publishing; not a real error
@@ -106,6 +123,7 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
             markError(flow, error);
             flow.failed.incrementAndGet();
             ctx.getOutputMonitor().add(flow, group, tick, OutputMonitor.Result.FAILED, error, payload);
+            record(group, flow, tick, RecordedResult.FAILED, error, payload, message.values());
             return;
         }
 
@@ -124,6 +142,15 @@ public class FlowMessagePublisher implements IFlowMessageHandler {
         if (shouldLog(lastPreviewLogByFlowId, flow.id, PREVIEW_LOG_THROTTLE_MS)) {
             String preview = payload.length() > PREVIEW_MAX_CHARS ? payload.substring(0, PREVIEW_MAX_CHARS) + "..." : payload;
             ctx.getServer().sendLogToAll("data", flow.id, "[" + group.name + " - " + flow.name + "] ==> " + preview);
+        }
+    }
+
+    /** Writes a message to the recording when one is running and keeps that result. */
+    private void record(GroupRuntime group, FlowRuntime flow, long tick, RecordedResult result, String error,
+                        String text, Map<String, Object> values) {
+        IRecorder recorder = ctx.getRecorder();
+        if (recorder.wants(result)) {
+            recorder.record(group.id, flow.id, flow.outputId, tick, result, error, text, values);
         }
     }
 

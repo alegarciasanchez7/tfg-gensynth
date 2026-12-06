@@ -6,14 +6,16 @@ import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.StartProblem;
 import com.gensynth.core.model.TickSettings;
 import com.gensynth.core.persistence.NoOpStateRepository;
+import com.gensynth.core.recording.RecordedResult;
+import com.gensynth.core.recording.RecordingStatus;
 import com.gensynth.core.ws.UiBridgeWebSocketServer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * One project running headlessly: a private engine that never opens a network port and never
@@ -86,6 +88,18 @@ class HeadlessSimulation {
             throw new IllegalArgumentException("Invalid project file: " + e.getMessage(), e);
         }
         return engine;
+    }
+
+    /**
+     * Records the run that {@link #start()} begins in a {@code .gsrec} file.
+     *
+     * @param file    the file to write (a free name is chosen if it exists)
+     * @param results the message results to keep
+     */
+    void record(Path file, Set<RecordedResult> results) {
+        String name = configFile.getFileName().toString();
+        engine.recordingCommandHandler.armFromCli(file, results,
+            name.endsWith(".gsynth") ? name.substring(0, name.length() - ".gsynth".length()) : name);
     }
 
     /**
@@ -170,6 +184,7 @@ class HeadlessSimulation {
     }
 
     SimulationSnapshot snapshot() {
+        RecordingStatus recording = engine.recordingCommandHandler.currentRecording();
         // The rates keep their last value once the engine is shut down
         return new SimulationSnapshot(
             id,
@@ -187,7 +202,9 @@ class HeadlessSimulation {
             running ? engine.getMessagesPerSecond() : 0,
             running ? engine.getTicksPerSecond() : 0,
             running ? engine.getNetworkUpPerSecond() : 0,
-            engine.getTickSettings()
+            engine.getTickSettings(),
+            recording.path(),
+            recording.messages()
         );
     }
 }

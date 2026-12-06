@@ -1,8 +1,11 @@
 package com.gensynth.core.cli;
 
+import com.gensynth.core.recording.RecordingFormat;
+
 import com.gensynth.core.api.ISimulationManager;
 import com.gensynth.core.connectors.runtime.ConnectorDescriptor;
 import com.gensynth.core.model.SimulationSnapshot;
+import com.gensynth.core.recording.RecordingFormat;
 import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
 import org.jline.reader.LineReader;
@@ -95,6 +98,10 @@ public class CliCompleter implements Completer {
             candidates.add(new Candidate("fast", "fast", null, "as fast as possible", null, null, true));
             return;
         }
+        if (line.wordIndex() >= 2 && "start".equals(command)) {
+            addStartOption(line.words().get(line.wordIndex() - 1), typed, candidates);
+            return;
+        }
         if (line.wordIndex() != 1) {
             return;
         }
@@ -119,6 +126,24 @@ public class CliCompleter implements Completer {
                 // No arguments to complete
             }
         }
+    }
+
+    /**
+     * After the project of {@code start}: the recording options, the files of {@code --record}
+     * and the results of {@code --record-results}.
+     */
+    private void addStartOption(String previous, String typed, List<Candidate> candidates) {
+        if ("--record-results".equalsIgnoreCase(previous)) {
+            for (String results : List.of("sent", "sent,failed", "sent,failed,dropped", "failed", "failed,dropped")) {
+                candidates.add(new Candidate(results));
+            }
+            return;
+        }
+        if ("--record".equalsIgnoreCase(previous)) {
+            addPaths(typed, candidates, entry -> RecordingFormat.hasExtension(String.valueOf(entry.getFileName())));
+        }
+        candidates.add(new Candidate("--record", "--record", null, "record its messages to replay them", null, null, true));
+        candidates.add(new Candidate("--record-results", "--record-results", null, "sent,failed,dropped", null, null, true));
     }
 
     /** After {@code plugins add}, the JAR files; after {@code plugins remove}, the imported plugins. */

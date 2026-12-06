@@ -8,6 +8,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gensynth.core.api.IFolderOpener;
 import com.gensynth.core.api.IPluginInstaller;
+import com.gensynth.core.api.IRecorder;
+import com.gensynth.core.recording.Recorder;
+import com.gensynth.core.recording.RecordingCodec;
 import com.gensynth.core.api.ITickClock;
 import com.gensynth.core.desktop.DesktopFolderOpener;
 import com.gensynth.core.clock.TickClockImpl;
@@ -115,7 +118,9 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         "INSTALL_UPDATE",
         "CANCEL_UPDATE",
         "REQUEST_OPEN_PROJECT",
-        "CLOSE_WINDOW"
+        "CLOSE_WINDOW",
+        "UPDATE_RECORDING",
+        "OPEN_RECORDING_FOLDER"
     );
 
     /** Time the desktop UI has to answer a close request before a new click closes at once. */
@@ -201,6 +206,11 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     public final StateCommandHandler stateCommandHandler = new StateCommandHandler(bridgeContext);
     public final SystemCommandHandler systemCommandHandler = new SystemCommandHandler(bridgeContext);
     public final SettingsCommandHandler settingsCommandHandler = new SettingsCommandHandler(bridgeContext);
+    /** Arms REC and opens and closes the recording file of each run. */
+    public final RecordingCommandHandler recordingCommandHandler = new RecordingCommandHandler(bridgeContext);
+    /** Records the messages of a run in a .gsrec file (armed by UPDATE_RECORDING or start --record). */
+    final IRecorder recorder = new Recorder(new RecordingCodec(), System::currentTimeMillis,
+        recordingCommandHandler::onWriteFailed);
     public final UpdateCommandHandler updateCommandHandler =
         new UpdateCommandHandler(bridgeContext, GitHubUpdateService.forCurrentInstallation());
     /** Global simulation clock; runs exactly while the system is running (see BridgeContext#setSystemRunning). */
@@ -480,6 +490,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         scheduler.scheduleAtFixedRate(systemCommandHandler::emitGroupsHeartbeat, 1, 2, TimeUnit.SECONDS);
         // Live monitor: new messages to its subscribers in batches, a few times per second
         scheduler.scheduleAtFixedRate(this::flushOutputMonitor, 250, 250, TimeUnit.MILLISECONDS);
+        scheduler.scheduleAtFixedRate(recordingCommandHandler::emitStatusTick, 1, 1, TimeUnit.SECONDS);
     }
 
     /**
@@ -578,7 +589,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             for (GroupRuntime group : groupsById.values()) {
                 flowCommandHandler.stopGroupInternal(group);
             }
-            systemRunning = false;
+            // Through the context, so a recording being written is saved with its footer
+            bridgeContext.setSystemRunning(false);
         }
 
         tickClock.shutdown();
@@ -731,6 +743,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "LOAD_STATE" -> stateCommandHandler.handleLoadState(conn, commandId);
             case "REQUEST_OPEN_PROJECT" -> stateCommandHandler.handleRequestOpenProject(conn, commandId, payload);
             case "CLOSE_WINDOW" -> handleCloseWindow(conn, commandId, payload);
+            case "UPDATE_RECORDING" -> recordingCommandHandler.handleUpdateRecording(conn, payload, commandId);
+            case "OPEN_RECORDING_FOLDER" -> recordingCommandHandler.handleOpenRecordingFolder(conn, payload, commandId);
             case "SAVE_STATE" -> stateCommandHandler.handleSaveState(conn, commandId);
             case "SUBSCRIBE_METRICS" -> systemCommandHandler.handleSubscribeMetrics(conn, commandId);
             case "UNSUBSCRIBE_METRICS" -> systemCommandHandler.handleUnsubscribeMetrics(conn, commandId);

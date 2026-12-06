@@ -3,6 +3,7 @@ package com.gensynth.core.api;
 import com.gensynth.core.connectors.runtime.ConnectorDescriptor;
 import com.gensynth.core.model.OutputFolderInfo;
 import com.gensynth.core.model.ProjectReport;
+import com.gensynth.core.model.RecordingOptions;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.TickSettings;
 
@@ -28,7 +29,21 @@ public interface ISimulationManager {
      *                                  start (e.g. cyclic variable references); the exception
      *                                  lists every reason found
      */
-    SimulationSnapshot start(Path configFile);
+    default SimulationSnapshot start(Path configFile) {
+        return start(configFile, null);
+    }
+
+    /**
+     * Same as {@link #start(Path)}, recording every message of the run in a {@code .gsrec} file.
+     *
+     * @param configFile the {@code .gsynth} project file
+     * @param recording  what to record, or null for no recording
+     * @return the started simulation
+     * @throws IllegalArgumentException if the file is not a valid project, or the recording file
+     *                                  cannot be written
+     * @throws IllegalStateException    if the file is already running or the project cannot start
+     */
+    SimulationSnapshot start(Path configFile, RecordingOptions recording);
 
     /**
      * Reads a project file and checks it without running it: nothing is started and no

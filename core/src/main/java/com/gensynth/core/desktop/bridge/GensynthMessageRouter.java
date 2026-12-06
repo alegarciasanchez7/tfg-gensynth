@@ -3,6 +3,7 @@ package com.gensynth.core.desktop.bridge;
 import com.gensynth.core.desktop.DesktopFileChooser;
 import com.gensynth.core.desktop.ExternalLinkOpener;
 import com.gensynth.core.persistence.ProjectFileFormat;
+import com.gensynth.core.recording.RecordingFormat;
 import com.gensynth.core.ws.*;
 import org.java_websocket.WebSocket;
 import org.cef.browser.CefBrowser;
@@ -20,6 +21,9 @@ public class GensynthMessageRouter extends CefMessageRouterHandlerAdapter {
     private static final javax.swing.filechooser.FileNameExtensionFilter PROJECT_FILE_FILTER =
             new javax.swing.filechooser.FileNameExtensionFilter(
                     "GenSynth project (*" + ProjectFileFormat.EXTENSION + ")", ProjectFileFormat.EXTENSION.substring(1));
+    private static final javax.swing.filechooser.FileNameExtensionFilter RECORDING_FILE_FILTER =
+            new javax.swing.filechooser.FileNameExtensionFilter(
+                    "GenSynth recording (*" + RecordingFormat.EXTENSION + ")", RecordingFormat.EXTENSION.substring(1));
     private static final String DEFAULT_PROJECT_FILE_NAME = "gen-synth-project" + ProjectFileFormat.EXTENSION;
     private static final String OPEN_EXTERNAL_URL = "OPEN_EXTERNAL_URL";
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -77,6 +81,7 @@ public class GensynthMessageRouter extends CefMessageRouterHandlerAdapter {
         switch (type) {
             case "SAVE_STATE" -> saveState(commandId(command), server, callback, browser);
             case "PICK_DIRECTORY" -> pickDirectory(commandId(command), server, callback);
+            case "PICK_RECORDING_FILE" -> pickRecordingFile(command, server, callback);
             case "LOAD_STATE" -> loadState(command, server, callback, browser);
             // Route the command to the main server logic using the virtual socket
             default -> dispatch(server, request, callback, browser);
@@ -120,6 +125,33 @@ public class GensynthMessageRouter extends CefMessageRouterHandlerAdapter {
                 server.broadcastMessage("PICK_DIRECTORY_RESULT", commandId, payload);
                 // Also send as a direct response to satisfy the bridge promise
                 answerCancelled("PICK_DIRECTORY", commandId, server, callback);
+            }
+        });
+    }
+
+    /**
+     * Shows a save dialog for the file of a recording (REC) and sends the chosen path to the UI
+     * ({@code PICK_RECORDING_FILE_RESULT}); the UI then arms the recorder with UPDATE_RECORDING.
+     */
+    private void pickRecordingFile(com.fasterxml.jackson.databind.JsonNode command, UiBridgeWebSocketServer server,
+                                   CefQueryCallback callback) {
+        String commandId = commandId(command);
+        String suggested = command.path("payload").path("suggestedPath").asText("");
+        runFileDialog(commandId, callback, () -> {
+            java.io.File initial = suggested.isBlank()
+                ? new java.io.File("simulation" + RecordingFormat.EXTENSION) : new java.io.File(suggested);
+            java.util.Optional<java.io.File> selected = DesktopFileChooser.saveFile(parentFrame,
+                    "Record the simulation to", RECORDING_FILE_FILTER, initial);
+            java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            if (selected.isPresent()) {
+                payload.put("status", "success");
+                payload.put("path", RecordingFormat.ensureExtension(selected.get().getAbsolutePath()));
+                server.broadcastMessage("PICK_RECORDING_FILE_RESULT", commandId, payload);
+                callback.success("{\"status\":\"success\"}");
+            } else {
+                payload.put("status", "cancelled");
+                server.broadcastMessage("PICK_RECORDING_FILE_RESULT", commandId, payload);
+                answerCancelled("PICK_RECORDING_FILE", commandId, server, callback);
             }
         });
     }

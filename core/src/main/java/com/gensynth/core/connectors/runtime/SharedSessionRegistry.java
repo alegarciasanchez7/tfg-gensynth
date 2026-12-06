@@ -97,8 +97,25 @@ public final class SharedSessionRegistry {
 
         @Override
         public void send(byte[] payload, Map<String, String> headers) throws Exception {
+            send(payload, headers, null);
+        }
+
+        /**
+         * Sends a message and, once the session accepted it, runs {@code afterSend} while still
+         * holding the output's lock: what it records happens in the order the output received
+         * the messages of every flow.
+         *
+         * @param payload   the message
+         * @param headers   its headers
+         * @param afterSend run after a successful send, or null
+         * @throws Exception if the session cannot send it
+         */
+        public void send(byte[] payload, Map<String, String> headers, Runnable afterSend) throws Exception {
             synchronized (entry) {
                 entry.session.send(payload, headers);
+                if (afterSend != null) {
+                    afterSend.run();
+                }
             }
         }
 

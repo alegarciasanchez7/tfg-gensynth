@@ -1,5 +1,6 @@
 package com.gensynth.core.ws.dispatch;
 
+import com.gensynth.core.api.GeneratedMessage;
 import com.gensynth.core.api.IFlowMessageHandler;
 import com.gensynth.core.api.IGroupDispatcher;
 import com.gensynth.core.ws.runtime.FlowRuntime;
@@ -62,9 +63,9 @@ public class ParallelGroupDispatcher implements IGroupDispatcher {
             if (closed) {
                 return;
             }
-            String payload = handler.generate(group, flow, tickNumber);
-            if (payload != null && !closed) {
-                handler.publish(group, flow, payload, groupTick);
+            GeneratedMessage message = handler.generate(group, flow, tickNumber);
+            if (message != null && !closed) {
+                handler.publish(group, flow, message, groupTick);
             }
         } finally {
             onFlowDone.run();
