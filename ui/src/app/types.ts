@@ -430,7 +430,7 @@ export interface RecordingHeader {
   startedAt?: number;
   results: RecordingResult[];
   groups: { id: string; name: string }[];
-  flows: { id: string; name: string; groupId?: string; outputId?: string | null; format?: string }[];
+  flows: { id: string; name: string; groupId?: string; outputId?: string | null; format?: string; fileFormat?: string }[];
   outputs: RecordedOutput[];
   variables: { id: string; name: string; type: string; scope?: string; flowId?: string | null; groupId?: string | null }[];
 }
@@ -469,6 +469,31 @@ export interface RecordingOpened {
   durationMs: number;
   flows: RecordingFlowInfo[];
   timeline: RecordingTimeline;
+}
+
+/** State of a replay (RERUN). */
+export type ReplayState = 'idle' | 'starting' | 'running' | 'paused' | 'finished' | 'stopped' | 'error';
+
+/** Progress of a replay: REPLAY_STATUS. Mirrors ReplayStatus. */
+export interface ReplayStatus {
+  state: ReplayState;
+  /** Pass being sent, from 1 (0 before the first). */
+  pass: number;
+  /** Passes asked for; null = until stopped. */
+  passes: number | null;
+  fromN: number;
+  toN: number;
+  /** Messages sent in each pass. */
+  perPass: number;
+  /** Order of the last message sent (0 before the first). */
+  currentN: number;
+  sent: number;
+  failed: number;
+  perSecond: number;
+  /** Folder of the files written by File Output outputs. */
+  outputDir: string | null;
+  /** Why the replay stopped, or the last send error. */
+  error: string | null;
 }
 
 /** One message of the replay feed (GET_REPLAY_MESSAGES). Mirrors RecordedMessage. */

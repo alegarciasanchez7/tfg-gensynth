@@ -36,6 +36,21 @@ describe('ReplayMessageDetail', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('sets the range from the message, when it may change', async () => {
+    const onRangeStart = vi.fn();
+    const onRangeEnd = vi.fn();
+    const { rerender } = render(<ReplayMessageDetail recording={openedRecording()} message={replayMessage(7)} onClose={vi.fn()}
+      onRangeStart={onRangeStart} onRangeEnd={onRangeEnd} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Range starts here' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Range ends here' }));
+    expect(onRangeStart).toHaveBeenCalledWith(7);
+    expect(onRangeEnd).toHaveBeenCalledWith(7);
+
+    rerender(<ReplayMessageDetail recording={openedRecording()} message={replayMessage(7)} onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Range starts here' })).not.toBeInTheDocument();
+  });
+
   it('says when the message could not be generated', () => {
     render(<ReplayMessageDetail recording={openedRecording()} message={replayMessage(2, { text: null, values: {} })} onClose={vi.fn()} />);
 

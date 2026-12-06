@@ -1,4 +1,5 @@
-import type { RecordingOpened, ReplayMessage } from '../app/types';
+import type { RecordingOpened, ReplayMessage, ReplayStatus } from '../app/types';
+import type { ConnectorPluginDescriptor } from '../app/core/types';
 
 /** A recording of two flows (North, South) to one RabbitMQ output whose password was not saved. */
 export function openedRecording(overrides: Partial<RecordingOpened> = {}): RecordingOpened {
@@ -61,3 +62,37 @@ export function replayMessage(n: number, overrides: Partial<ReplayMessage> = {})
     ...overrides,
   };
 }
+
+/** A replay of the whole fixture recording, sending its second pass of three. */
+export function replayStatus(overrides: Partial<ReplayStatus> = {}): ReplayStatus {
+  return {
+    state: 'running',
+    pass: 2,
+    passes: 3,
+    fromN: 1,
+    toN: 1200,
+    perPass: 1190,
+    currentN: 600,
+    sent: 1790,
+    failed: 0,
+    perSecond: 1940,
+    outputDir: '/home/me/GenSynth/REPLAY_FILES_2026_12_06_19_00_00',
+    error: null,
+    ...overrides,
+  };
+}
+
+/** The RabbitMQ connector of the fixture output, with its password field. */
+export const rabbitConnector: ConnectorPluginDescriptor = {
+  pluginId: 'rabbitmq',
+  displayName: 'RabbitMQ',
+  pluginVersion: '1.1.0',
+  description: 'Publishes to an exchange.',
+  apiVersion: '1.1',
+  external: false,
+  fields: [
+    { key: 'host', type: 'TEXT', label: 'Host', tooltip: '', required: true, defaultValue: 'localhost', placeholder: '', options: [] },
+    { key: 'port', type: 'INTEGER', label: 'Port', tooltip: '', required: false, defaultValue: 5672, placeholder: '', min: 1, max: 65535, options: [] },
+    { key: 'password', type: 'PASSWORD', label: 'Password', tooltip: '', required: false, defaultValue: null, placeholder: '', options: [] },
+  ],
+};

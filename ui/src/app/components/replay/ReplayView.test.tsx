@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReplayView } from './ReplayView';
-import { openedRecording, replayMessage } from '../../../test/replayFixtures';
-import type { GetReplayMessagesCommandPayload } from '../../core/types';
+import { openedRecording, rabbitConnector, replayMessage, replayStatus } from '../../../test/replayFixtures';
+import type { GetReplayMessagesCommandPayload, StartReplayCommandPayload } from '../../core/types';
+import type { StartReplayResult } from '../../context/actions/replayActions';
+import type { ReplayStatus } from '../../types';
 
 function fetchPage() {
   return vi.fn(async (query: GetReplayMessagesCommandPayload) => {
@@ -13,10 +15,37 @@ function fetchPage() {
   });
 }
 
+function renderView({ status = null, onStart = vi.fn(async (): Promise<StartReplayResult> => ({ ok: true })), onBack = vi.fn() }: {
+  status?: ReplayStatus | null;
+  onStart?: (request: StartReplayCommandPayload) => Promise<StartReplayResult>;
+  onBack?: () => void;
+} = {}) {
+  const fetch = fetchPage();
+  const props = {
+    recording: openedRecording(),
+    connectors: [rabbitConnector],
+    onOpen: vi.fn(),
+    onBack,
+    fetchPage: fetch,
+    onStart,
+    onPause: vi.fn(),
+    onResume: vi.fn(),
+    onStop: vi.fn(),
+  };
+  const view = render(<ReplayView {...props} status={status} />);
+  return { ...view, fetch, onStart, rerenderWith: (next: ReplayStatus | null) => view.rerender(<ReplayView {...props} status={next} />) };
+}
+
+async function givePassword() {
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.type(within(dialog).getByLabelText(/^Password/), 's3cret');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+}
+
 describe('ReplayView', () => {
   it('shows the recording, its feed and the message picked', async () => {
-    const fetch = fetchPage();
-    render(<ReplayView recording={openedRecording()} onOpen={vi.fn()} onBack={vi.fn()} fetchPage={fetch} />);
+    renderView();
 
     expect(screen.getByText('REPLAY')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Show message 4' }));
@@ -27,8 +56,7 @@ describe('ReplayView', () => {
   });
 
   it('hides the messages of an unticked flow', async () => {
-    const fetch = fetchPage();
-    render(<ReplayView recording={openedRecording()} onOpen={vi.fn()} onBack={vi.fn()} fetchPage={fetch} />);
+    const { fetch } = renderView();
     await screen.findByText('Rows 1–35 of 50');
 
     await userEvent.click(screen.getByLabelText('North'));
@@ -39,9 +67,66 @@ describe('ReplayView', () => {
     expect(await screen.findByText('Rows 1–35 of 50')).toBeInTheDocument();
   });
 
+  it('asks for the password not saved, then sends the range again', async () => {
+    const { onStart } = renderView();
+
+    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
+    // The output of the ticked flows needs its password first
+    expect(onStart).not.toHaveBeenCalled();
+    await givePassword();
+    expect(screen.getByText(/Password given/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '×10' }));
+    await userEvent.click(screen.getByLabelText('South'));
+    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
+
+    expect(onStart).toHaveBeenCalledWith({
+      fromN: 1, toN: 1200, flows: ['f1'], results: ['sent'], speed: 'pace', factor: 10, passes: 1,
+      outputs: { o1: { host: 'localhost', port: 5672, password: 's3cret' } },
+    });
+  });
+
+  it('opens the output the Core asks a password for', async () => {
+    const onStart = vi.fn(async (): Promise<StartReplayResult> => ({ ok: false, passwordFor: 'o1' }));
+    renderView({ onStart });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit output broker' }));
+    await givePassword();
+
+    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
+
+    expect(onStart).toHaveBeenCalled();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Output broker');
+  });
+
+  it('sets the range with Shift+click and from the message detail', async () => {
+    renderView();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show message 4' }));
+    const row9 = (await screen.findByRole('button', { name: 'Show message 9' })).closest('tr');
+    if (!row9) throw new Error('row 9 not shown');
+
+    fireEvent.click(row9, { shiftKey: true });
+    expect(screen.getByLabelText('From message')).toHaveValue(4);
+    expect(screen.getByLabelText('To message')).toHaveValue(9);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Range starts here' }));
+    expect(screen.getByLabelText('From message')).toHaveValue(4);
+    await userEvent.click(screen.getByRole('button', { name: 'Range ends here' }));
+    expect(screen.getByLabelText('To message')).toHaveValue(4);
+    expect(screen.getByText('1 msgs')).toBeInTheDocument();
+  });
+
+  it('keeps the range and the outputs while the replay runs', async () => {
+    renderView({ status: replayStatus() });
+
+    expect(screen.queryByRole('button', { name: 'Edit output broker' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('replay-playhead')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show message 4' }));
+    expect(screen.queryByRole('button', { name: 'Range starts here' })).not.toBeInTheDocument();
+  });
+
   it('goes back to the editor', async () => {
     const onBack = vi.fn();
-    render(<ReplayView recording={openedRecording()} onOpen={vi.fn()} onBack={onBack} fetchPage={fetchPage()} />);
+    renderView({ onBack });
 
     await userEvent.click(screen.getByRole('button', { name: /Back to editor/ }));
 

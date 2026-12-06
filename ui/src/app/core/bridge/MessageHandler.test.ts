@@ -184,6 +184,9 @@ describe('MessageHandler typed events', () => {
     handler.handleMessage(JSON.stringify({ type: 'RECORDING_CLOSED', timestamp: 1, payload: {} }));
     expect(emit).toHaveBeenCalledWith('recording-closed', {});
 
+    handler.handleMessage(JSON.stringify({ type: 'REPLAY_STATUS', timestamp: 1, payload: { state: 'running', pass: 1 } }));
+    expect(emit).toHaveBeenCalledWith('replay-status', { state: 'running', pass: 1 });
+
     handler.handleMessage(JSON.stringify({ type: 'FLOWS_METRICS', timestamp: 1, payload: { flows: [{ flowId: 'f1' }] } }));
     handler.handleMessage(JSON.stringify({ type: 'FLOWS_METRICS', timestamp: 1 }));
     expect(emit).toHaveBeenCalledWith('flows-metrics', [{ flowId: 'f1' }]);

@@ -8,7 +8,14 @@ interface ReplayMessageDetailProps {
   recording: RecordingOpened;
   message: ReplayMessage;
   onClose: () => void;
+  /** Sets the start of the replay range to this message; missing while the replay runs. */
+  onRangeStart?: (n: number) => void;
+  /** Sets the end of the replay range to this message; missing while the replay runs. */
+  onRangeEnd?: (n: number) => void;
 }
+
+const BUTTON = 'flex items-center gap-1 px-2 py-1 rounded border border-[var(--c-br1)] text-[10px] text-[var(--c-tx3)] '
+  + 'hover:text-[var(--c-tx1)] hover:bg-[var(--c-bg5)] disabled:opacity-50';
 
 const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 const SECTION_TITLE = 'text-[9px] font-bold tracking-[0.2em] uppercase text-[var(--c-tx5)] mt-3 mb-1';
@@ -32,7 +39,7 @@ function Field({ label, children }: Readonly<{ label: string; children: ReactNod
  * One message of the recording: where and when it was sent, its exact text and the value of each
  * variable it used.
  */
-export function ReplayMessageDetail({ recording, message, onClose }: Readonly<ReplayMessageDetailProps>) {
+export function ReplayMessageDetail({ recording, message, onClose, onRangeStart, onRangeEnd }: Readonly<ReplayMessageDetailProps>) {
   const group = recording.header.groups.find((g) => g.id === message.groupId)?.name ?? message.groupId;
   const flow = recording.flows.find((f) => f.id === message.flowId)?.name ?? message.flowId;
   const output = recording.header.outputs.find((o) => o.id === message.outputId);
@@ -103,12 +110,18 @@ export function ReplayMessageDetail({ recording, message, onClose }: Readonly<Re
           </dl>
         )}
 
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
+        {onRangeStart && (
+          <button type="button" onClick={() => onRangeStart(message.n)} className={BUTTON}>Range starts here</button>
+        )}
+        {onRangeEnd && (
+          <button type="button" onClick={() => onRangeEnd(message.n)} className={BUTTON}>Range ends here</button>
+        )}
         <button
           type="button"
           onClick={() => { void copyText(); }}
           disabled={message.text === null}
-          className="flex items-center gap-1 px-2 py-1 rounded border border-[var(--c-br1)] text-[10px] text-[var(--c-tx3)] hover:text-[var(--c-tx1)] hover:bg-[var(--c-bg5)] disabled:opacity-50"
+          className={BUTTON}
         >
           <Copy size={10} /> Copy text
         </button>

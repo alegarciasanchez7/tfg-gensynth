@@ -1,4 +1,4 @@
-import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingOpened, RecordingResult, RecordingStatus, ReplayMessage, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
+import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingOpened, RecordingResult, RecordingStatus, ReplayMessage, ReplayStatus, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
 
 /**
  * Tipos para la comunicación con el Core Java
@@ -44,7 +44,8 @@ export type CoreMessageType =
   | 'RECORDING_SAVED'
   | 'PICK_RECORDING_FILE_RESULT'
   | 'RECORDING_OPENED'
-  | 'RECORDING_CLOSED';
+  | 'RECORDING_CLOSED'
+  | 'REPLAY_STATUS';
 
 export interface CoreMessage<T = unknown> {
   type: CoreMessageType;
@@ -251,7 +252,11 @@ export type UICommandType =
   | 'OPEN_RECORDING_FOLDER'
   | 'OPEN_RECORDING'
   | 'CLOSE_RECORDING'
-  | 'GET_REPLAY_MESSAGES';
+  | 'GET_REPLAY_MESSAGES'
+  | 'START_REPLAY'
+  | 'PAUSE_REPLAY'
+  | 'RESUME_REPLAY'
+  | 'STOP_REPLAY';
 
 export interface StartGroupCommandPayload {
   groupId: string;
@@ -624,6 +629,33 @@ export interface GetReplayMessagesCommandPayload {
   text?: string;
 }
 
+/** START_REPLAY: sends a range of the open recording again (RERUN). */
+export interface StartReplayCommandPayload {
+  /** First message, from 1. */
+  fromN: number;
+  /** Last message (included). */
+  toN: number;
+  /** Flows to send (empty = all). */
+  flows: string[];
+  /** Results of the recording to send (empty = all). */
+  results: RecordingResult[];
+  /** Original pace (times factor), as fast as possible, or a fixed rate. */
+  speed: 'pace' | 'max' | 'rate';
+  factor?: number;
+  /** Messages per second, with speed 'rate'. */
+  rate?: number;
+  /** How many times to send the range; null = until stopped. */
+  passes: number | null;
+  /** Settings of the outputs by id that replace the recorded ones (passwords included). */
+  outputs: Record<string, Record<string, unknown>>;
+}
+
+/** Answer of START_REPLAY, PAUSE_REPLAY, RESUME_REPLAY and STOP_REPLAY: the replay after it. */
+export interface ReplayStatusResponsePayload {
+  result?: string;
+  replay?: ReplayStatus;
+}
+
 /** Answer of GET_REPLAY_MESSAGES. */
 export interface ReplayMessagesResponsePayload {
   offset: number;
@@ -683,6 +715,10 @@ export interface UICommandPayloadMap {
   OPEN_RECORDING: OpenRecordingCommandPayload | undefined;
   CLOSE_RECORDING: undefined;
   GET_REPLAY_MESSAGES: GetReplayMessagesCommandPayload;
+  START_REPLAY: StartReplayCommandPayload;
+  PAUSE_REPLAY: undefined;
+  RESUME_REPLAY: undefined;
+  STOP_REPLAY: undefined;
 }
 
 export interface UICommand<T extends UICommandType = UICommandType> {
@@ -746,6 +782,8 @@ export interface InitialStatePayload {
   recording?: RecordingStatus;
   /** The recording open in replay mode, or null in the editor (optional for cores older than 0.7.0). */
   replay?: RecordingOpened | null;
+  /** The replay running, or the last one (optional for cores older than 0.7.0). */
+  replayStatus?: ReplayStatus;
 }
 
 export interface GroupState {

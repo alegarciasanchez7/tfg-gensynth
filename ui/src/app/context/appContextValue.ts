@@ -7,7 +7,8 @@ import { createContext } from 'react';
 import type React from 'react';
 import type { Group, OutputMode, RecordingResult, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
 import type { PickedProjectFile } from '../core/fileStorage';
-import type { GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, UpdateCheckPayload } from '../core/types';
+import type { GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, StartReplayCommandPayload, UpdateCheckPayload } from '../core/types';
+import type { StartReplayResult } from './actions/replayActions';
 import type { AppAction, AppState } from './reducer';
 import type { CreateFlowHandler, CreateOutputOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
 
@@ -58,6 +59,11 @@ export interface AppContextValue {
     closeRecording: () => Promise<void>;
     /** A page of the replay feed; null when it could not be read. */
     getReplayMessages: (query: GetReplayMessagesCommandPayload) => Promise<ReplayMessagesResponsePayload | null>;
+    /** RERUN: sends a range of the recording again. */
+    startReplay: (request: StartReplayCommandPayload) => Promise<StartReplayResult>;
+    pauseReplay: () => Promise<void>;
+    resumeReplay: () => Promise<void>;
+    stopReplay: () => Promise<void>;
 
     // Updates: nothing is downloaded or installed unless the user asks for it
     checkForUpdates: (options: { silent: boolean }) => Promise<UpdateCheckPayload | null>;

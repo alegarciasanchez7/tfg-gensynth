@@ -25,7 +25,7 @@ import { openExternalUrl } from './core/jcef';
 import { bridge, CoreCommands } from './core/bridge';
 import type { Group, SharedOutput, Variable } from './types';
 import type { DiscardItemType } from './context/actions/discardActions';
-import { ReplayView } from './components/replay/ReplayView';
+import { LazyReplayView } from './components/replay/LazyReplayView';
 import { OpenRecordingDialog } from './components/replay/OpenRecordingDialog';
 import { RECORDING_FILE_EXTENSION } from './core/recordingFiles';
 
@@ -297,12 +297,18 @@ export default function App() {
 
       {state.replay ? (
         // Replay mode: a recording instead of the editor (the project stays loaded behind it)
-        <ReplayView
+        <LazyReplayView
           key={state.replay.path}
           recording={state.replay}
+          status={state.replayStatus}
+          connectors={state.connectorCatalog}
           onOpen={handleOpenRecordingRequest}
           onBack={() => { void actions.closeRecording(); }}
           fetchPage={actions.getReplayMessages}
+          onStart={actions.startReplay}
+          onPause={() => { void actions.pauseReplay(); }}
+          onResume={() => { void actions.resumeReplay(); }}
+          onStop={() => { void actions.stopReplay(); }}
         />
       ) : (
         <>

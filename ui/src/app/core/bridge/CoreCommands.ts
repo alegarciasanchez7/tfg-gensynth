@@ -1,5 +1,5 @@
 import { bridge } from '../bridge';
-import type { GetReplayMessagesCommandPayload, OpenOutputFolderResponsePayload, OpenRecordingResponsePayload, ReplayMessagesResponsePayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
+import type { GetReplayMessagesCommandPayload, OpenOutputFolderResponsePayload, OpenRecordingResponsePayload, ReplayMessagesResponsePayload, ReplayStatusResponsePayload, StartReplayCommandPayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
 import type { Group, MonitorTarget, ProjectSettings, SharedOutput, Variable } from '../../types';
 
 export const CoreCommands = {
@@ -104,6 +104,12 @@ export const CoreCommands = {
   /** A page of the replay feed. */
   getReplayMessages: (query: GetReplayMessagesCommandPayload) =>
     bridge.send<'GET_REPLAY_MESSAGES', ReplayMessagesResponsePayload>('GET_REPLAY_MESSAGES', query),
+  /** Sends a range of the open recording again (RERUN). */
+  startReplay: (request: StartReplayCommandPayload) =>
+    bridge.send<'START_REPLAY', ReplayStatusResponsePayload>('START_REPLAY', request),
+  pauseReplay: () => bridge.send<'PAUSE_REPLAY', ReplayStatusResponsePayload>('PAUSE_REPLAY'),
+  resumeReplay: () => bridge.send<'RESUME_REPLAY', ReplayStatusResponsePayload>('RESUME_REPLAY'),
+  stopReplay: () => bridge.send<'STOP_REPLAY', ReplayStatusResponsePayload>('STOP_REPLAY'),
 
   // Desktop specific
   pickDirectory: () => bridge.send('PICK_DIRECTORY'),

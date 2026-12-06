@@ -76,6 +76,10 @@ interface ReplayFeedProps {
   /** Order of the message shown in the detail, or null. */
   selectedN: number | null;
   onSelect: (message: ReplayMessage) => void;
+  /** Shift+click: the range goes from the selected message to this one. */
+  onRangeTo?: (message: ReplayMessage) => void;
+  /** Messages outside the range are dimmed. */
+  range?: { fromN: number; toN: number };
   /** Reads a page of messages from the Core; null when it could not be read. */
   fetchPage: (query: GetReplayMessagesCommandPayload) => Promise<ReplayMessagesResponsePayload | null>;
 }
@@ -84,7 +88,7 @@ interface ReplayFeedProps {
  * The messages of the recording, in order. Only the rows in view are rendered and read from the
  * Core, page by page, so a recording of millions of messages scrolls like a short one.
  */
-export function ReplayFeed({ recording, shownFlows, selectedN, onSelect, fetchPage }: Readonly<ReplayFeedProps>) {
+export function ReplayFeed({ recording, shownFlows, selectedN, onSelect, onRangeTo, range, fetchPage }: Readonly<ReplayFeedProps>) {
   const [columns, setColumns] = useState<Record<FeedColumn, boolean>>(readColumns);
   const [search, setSearch] = useState('');
   const [text, setText] = useState('');
@@ -260,11 +264,13 @@ export function ReplayFeed({ recording, shownFlows, selectedN, onSelect, fetchPa
               <tr
                 key={index}
                 style={{ height: ROW_HEIGHT }}
-                onClick={message ? () => onSelect(message) : undefined}
+                onClick={message ? (event) => (event.shiftKey && onRangeTo ? onRangeTo(message) : onSelect(message)) : undefined}
                 aria-selected={message !== undefined && message.n === selectedN}
                 className={`border-b border-[var(--c-br2)]/50 ${message && message.n === selectedN
                   ? 'bg-cyan-500/15'
-                  : 'hover:bg-[var(--c-bg5)] cursor-pointer'}`}
+                  : 'hover:bg-[var(--c-bg5)] cursor-pointer'} ${message && range && (message.n < range.fromN || message.n > range.toN)
+                  ? 'opacity-45'
+                  : ''}`}
               >
                 <td className="px-1 text-center">
                   {message && (
@@ -297,6 +303,7 @@ export function ReplayFeed({ recording, shownFlows, selectedN, onSelect, fetchPa
         {matched !== null && matched !== recording.messages && !noFlows && (
           <span>({formatInteger(recording.messages)} in the recording)</span>
         )}
+        {onRangeTo && <span className="ml-auto">Shift+click a row: range from the selected message to it</span>}
       </div>
     </section>
   );

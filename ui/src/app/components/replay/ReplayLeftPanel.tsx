@@ -1,22 +1,26 @@
-import { AlertTriangle, KeyRound } from 'lucide-react';
+import { AlertTriangle, KeyRound, Pencil } from 'lucide-react';
 import type { RecordedOutput, RecordingOpened } from '../../types';
 import { Checkbox } from '../ui/checkbox';
 import { formatDuration, formatFileSize } from '../../core/recordingFiles';
 import { formatDateTime, formatInteger } from '../../core/replayFormat';
+import { needsPassword, outputConfig, type OutputEdits } from '../../core/replayRequest';
 
 interface ReplayLeftPanelProps {
   recording: RecordingOpened;
-  /** Flows shown in the feed (and, later, sent by the replay). */
+  /** Flows shown in the feed and sent by the replay. */
   shownFlows: ReadonlySet<string>;
   onToggleFlow: (flowId: string) => void;
+  /** Settings of the outputs changed for the replay (passwords included). */
+  outputEdits: OutputEdits;
+  /** Opens the settings of an output; missing while the replay runs. */
+  onEditOutput?: (outputId: string) => void;
 }
 
 const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 const SECTION_TITLE = 'text-[9px] font-bold tracking-[0.2em] uppercase text-[var(--c-tx5)] mb-1.5';
 
-/** Where an output sends, as far as its recorded settings tell: host and port, queue or folder. */
-function outputTarget(output: RecordedOutput): string {
-  const config = output.connectorConfig;
+/** Where an output sends, as far as its settings tell: host and port, queue or folder. */
+function outputTarget(config: Record<string, unknown>): string {
   const parts = ['host', 'port', 'queue', 'exchange', 'topic', 'outputDir', 'path']
     .map((key) => config[key])
     .filter((value) => typeof value === 'string' || typeof value === 'number')
@@ -33,11 +37,37 @@ function Row({ label, value, title }: Readonly<{ label: string; value: string; t
   );
 }
 
+/** True when a setting other than a password differs from the recorded one. */
+function changedFromRecording(output: RecordedOutput, edits: OutputEdits): boolean {
+  const edited = edits[output.id];
+  if (!edited) return false;
+  return Object.entries(edited).some(([key, value]) =>
+    !output.secretFields.includes(key) && JSON.stringify(value) !== JSON.stringify(output.connectorConfig[key]));
+}
+
+/** What the replay still needs from an output: its password, or nothing. */
+function OutputNotes({ output, edits }: Readonly<{ output: RecordedOutput; edits: OutputEdits }>) {
+  const changed = changedFromRecording(output, edits);
+  let password = null;
+  if (output.secretFields.length > 0) {
+    password = needsPassword(output, edits)
+      ? <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400"><KeyRound size={10} /> Password needed: not saved in the file</span>
+      : <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><KeyRound size={10} /> Password given (not saved)</span>;
+  }
+  if (!password && !changed) return null;
+  return (
+    <div className="mt-1 flex flex-col gap-0.5 text-[9px]">
+      {password}
+      {changed && <span className="text-cyan-700 dark:text-cyan-400">changed from the recording</span>}
+    </div>
+  );
+}
+
 /**
- * Left side of the replay mode: what the recording holds, its outputs and its flows (untick a
- * flow to hide its messages).
+ * Left side of the replay mode: what the recording holds, its outputs (edit the copy the
+ * replay sends to) and its flows (untick a flow to hide its messages and not send them).
  */
-export function ReplayLeftPanel({ recording, shownFlows, onToggleFlow }: Readonly<ReplayLeftPanelProps>) {
+export function ReplayLeftPanel({ recording, shownFlows, onToggleFlow, outputEdits, onEditOutput }: Readonly<ReplayLeftPanelProps>) {
   const { header } = recording;
   const dropped = header.results.includes('dropped') ? formatInteger(recording.dropped) : 'not recorded';
   const startedAt = header.startedAt ?? recording.firstTime;
@@ -74,15 +104,24 @@ export function ReplayLeftPanel({ recording, shownFlows, onToggleFlow }: Readonl
                 <span className="ml-auto px-1 rounded border border-[var(--c-br2)] text-[8px] uppercase tracking-wider text-[var(--c-tx4)] shrink-0">
                   {output.technology}
                 </span>
+                {onEditOutput && (
+                  <button
+                    type="button"
+                    aria-label={`Edit output ${output.name}`}
+                    title="Settings and password for the replay"
+                    onClick={() => onEditOutput(output.id)}
+                    className="p-0.5 rounded text-[var(--c-tx4)] hover:text-[var(--c-tx1)] hover:bg-[var(--c-bg5)] shrink-0"
+                  >
+                    <Pencil size={11} />
+                  </button>
+                )}
               </div>
-              {outputTarget(output) && (
-                <div className="text-[9px] text-[var(--c-tx4)] truncate" title={outputTarget(output)}>{outputTarget(output)}</div>
-              )}
-              {output.secretFields.length > 0 && (
-                <div className="mt-1 flex items-center gap-1 text-[9px] text-amber-600 dark:text-amber-400">
-                  <KeyRound size={10} /> Password not saved: asked for to replay
+              {outputTarget(outputConfig(output, outputEdits)) && (
+                <div className="text-[9px] text-[var(--c-tx4)] truncate" title={outputTarget(outputConfig(output, outputEdits))}>
+                  {outputTarget(outputConfig(output, outputEdits))}
                 </div>
               )}
+              <OutputNotes output={output} edits={outputEdits} />
             </li>
           ))}
           {header.outputs.length === 0 && <li className="text-[10px] text-[var(--c-tx4)]">No outputs</li>}
@@ -103,7 +142,7 @@ export function ReplayLeftPanel({ recording, shownFlows, onToggleFlow }: Readonl
             );
           })}
         </ul>
-        <p className="mt-1.5 text-[9px] text-[var(--c-tx5)]">Unticked flows are hidden.</p>
+        <p className="mt-1.5 text-[9px] text-[var(--c-tx5)]">Unticked flows are hidden and not replayed.</p>
       </section>
     </aside>
   );

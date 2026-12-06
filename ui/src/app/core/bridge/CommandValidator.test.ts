@@ -157,6 +157,21 @@ describe('validateCommand per command type', () => {
     expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, flows: [1] })).toMatch(/flows/);
     expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, results: ['lost'] })).toMatch(/results/);
     expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, text: 3 })).toMatch(/text/);
+
+    const rerun = { fromN: 1, toN: 10, flows: ['f1'], results: ['sent'], speed: 'pace', factor: 2, passes: 1, outputs: {} };
+    expect(validate('START_REPLAY', rerun)).toBeNull();
+    expect(validate('START_REPLAY', { ...rerun, speed: 'max', factor: undefined, passes: null })).toBeNull();
+    expect(validate('START_REPLAY', { ...rerun, speed: 'rate', rate: 50 })).toBeNull();
+    expect(validate('START_REPLAY', { ...rerun, fromN: 0 })).toMatch(/fromN/);
+    expect(validate('START_REPLAY', { ...rerun, toN: 0 })).toMatch(/toN/);
+    expect(validate('START_REPLAY', { ...rerun, results: ['lost'] })).toMatch(/results/);
+    expect(validate('START_REPLAY', { ...rerun, speed: 'rate' })).toMatch(/speed/);
+    expect(validate('START_REPLAY', { ...rerun, factor: 0 })).toMatch(/speed/);
+    expect(validate('START_REPLAY', { ...rerun, passes: 0 })).toMatch(/passes/);
+    expect(validate('START_REPLAY', { ...rerun, outputs: [] })).toMatch(/outputs/);
+    for (const type of ['PAUSE_REPLAY', 'RESUME_REPLAY', 'STOP_REPLAY'] as const) {
+      expect(validate(type, undefined)).toBeNull();
+    }
   });
 
   it('rejects a command the bridge does not support', () => {

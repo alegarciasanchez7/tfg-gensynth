@@ -156,6 +156,33 @@ const validateGetReplayMessages: PayloadValidator = (read) => {
   return text === undefined || typeof text === 'string' ? null : new Error('text must be a string');
 };
 
+/** START_REPLAY: a range from message 1, a known speed with its value, the passes and the outputs. */
+const validateStartReplay: PayloadValidator = (read) => {
+  const fromN = read('fromN');
+  const toN = read('toN');
+  if (!(Number.isInteger(fromN) && (fromN as number) >= 1 && Number.isInteger(toN) && (toN as number) >= (fromN as number))) {
+    return new Error('fromN and toN must be whole numbers, from 1, with toN >= fromN');
+  }
+  const flows = read('flows');
+  const results = read('results');
+  if (!isIdList(flows) || !(Array.isArray(results) && results.every((r) => RECORDING_RESULTS.has(r)))) {
+    return new Error('flows must list flow ids and results sent, failed or dropped');
+  }
+  const speed = read('speed');
+  const positive = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+  if (!(speed === 'max' || (speed === 'pace' && positive(read('factor'))) || (speed === 'rate' && positive(read('rate'))))) {
+    return new Error("speed must be 'max', 'pace' with a factor > 0 or 'rate' with a rate > 0");
+  }
+  const passes = read('passes');
+  if (!(passes === null || (Number.isInteger(passes) && (passes as number) >= 1))) {
+    return new Error('passes must be a whole number from 1, or null to repeat until stopped');
+  }
+  const outputs = read('outputs');
+  return typeof outputs === 'object' && outputs !== null && !Array.isArray(outputs)
+    ? null
+    : new Error('outputs must map output ids to their settings');
+};
+
 const requireGroupId: PayloadValidator = (read, type) =>
   requireStringField(read, 'groupId', `El comando ${type} requiere groupId`);
 
@@ -185,6 +212,10 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
   OPEN_RECORDING: validateOpenRecording,
   CLOSE_RECORDING: noPayload,
   GET_REPLAY_MESSAGES: validateGetReplayMessages,
+  START_REPLAY: validateStartReplay,
+  PAUSE_REPLAY: noPayload,
+  RESUME_REPLAY: noPayload,
+  STOP_REPLAY: noPayload,
   START_GROUP: requireGroupId,
   STOP_GROUP: requireGroupId,
   PAUSE_GROUP: requireGroupId,

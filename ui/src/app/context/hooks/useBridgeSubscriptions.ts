@@ -11,7 +11,7 @@ import type {
   TracePayload,
   UpdateStatusPayload,
 } from '../../core/types';
-import type { Variable, ProjectSettings, RecordingOpened, RecordingSaved, RecordingStatus, SharedOutput } from '../../types';
+import type { Variable, ProjectSettings, RecordingOpened, RecordingSaved, RecordingStatus, ReplayStatus, SharedOutput } from '../../types';
 import { normalizeOutputsFromSnapshot } from '../../core/fileStorage';
 import { normalizeProjectSettings } from '../../core/tickSettings';
 import type { AppState, AppAction } from '../reducer';
@@ -186,6 +186,9 @@ export function useBridgeSubscriptions({
         if (snapshot.replay !== undefined) {
           dispatch({ type: 'SET_REPLAY', payload: snapshot.replay });
         }
+        if (snapshot.replayStatus) {
+          dispatch({ type: 'SET_REPLAY_STATUS', payload: snapshot.replayStatus });
+        }
       }),
 
       bridge.on('recording-status', (recording: RecordingStatus) => {
@@ -202,6 +205,10 @@ export function useBridgeSubscriptions({
 
       bridge.on('recording-closed', () => {
         dispatch({ type: 'SET_REPLAY', payload: null });
+      }),
+
+      bridge.on('replay-status', (status: ReplayStatus) => {
+        dispatch({ type: 'SET_REPLAY_STATUS', payload: status });
       }),
       
       bridge.on('log', (log: LogPayload) => {

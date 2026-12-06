@@ -94,6 +94,28 @@ describe('ReplayFeed', () => {
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ n: 3 }));
   });
 
+  it('sets the range with Shift+click and dims the rows outside it', async () => {
+    const onSelect = vi.fn();
+    const onRangeTo = vi.fn();
+    render(
+      <ReplayFeed recording={openedRecording()} shownFlows={new Set(['f1', 'f2'])} selectedN={2} onSelect={onSelect}
+        onRangeTo={onRangeTo} range={{ fromN: 2, toN: 5 }} fetchPage={fakeCore()} />,
+    );
+    const row = (n: number) => screen.getByRole('button', { name: `Show message ${n}` }).closest('tr') as HTMLElement;
+    await screen.findByText('Rows 1–35 of 1,200');
+
+    fireEvent.click(row(7), { shiftKey: true });
+    fireEvent.click(row(8));
+
+    expect(onRangeTo).toHaveBeenCalledWith(expect.objectContaining({ n: 7 }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ n: 8 }));
+    expect(onSelect).not.toHaveBeenCalledWith(expect.objectContaining({ n: 7 }));
+    expect(row(1)).toHaveClass('opacity-45');
+    expect(row(3)).not.toHaveClass('opacity-45');
+    expect(row(6)).toHaveClass('opacity-45');
+    expect(screen.getByText(/Shift\+click a row/)).toBeInTheDocument();
+  });
+
   it('hides a column and remembers it on this device', async () => {
     renderFeed();
     await screen.findByText('Rows 1–35 of 1,200');

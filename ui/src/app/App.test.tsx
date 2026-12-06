@@ -203,9 +203,11 @@ describe('App', () => {
       },
       actions: { closeRecording, getReplayMessages: vi.fn() },
     });
-    const { getByRole } = render(<App />);
+    const { findByRole } = render(<App />);
 
-    await act(async () => getByRole('button', { name: 'replaying plant.gsrec' }).click());
+    // The replay mode is loaded on first use
+    const back = await findByRole('button', { name: 'replaying plant.gsrec' }, { timeout: 5000 });
+    await act(async () => back.click());
 
     expect(closeRecording).toHaveBeenCalled();
   });
