@@ -80,6 +80,24 @@ describe('BottomPanel', () => {
     cleanup()
   })
 
+  it('opens the Logs tab when a recording is saved, once', () => {
+    const onTabChange = vi.fn()
+    const { rerender } = render(<BottomPanel tab="logs" onTabChange={onTabChange} systemStatus="stopped" />)
+    expect(screen.getByRole('button', { name: 'Expand panel' })).toBeInTheDocument()
+
+    const saved = { path: '/tmp/run.gsrec', messages: 5, sent: 5, failed: 0, dropped: 0, durationMs: 1000, bytes: 600 }
+    mockUseApp.mockReturnValue({ ...mockUseApp(), state: { ...mockUseApp().state, lastRecording: saved } })
+    rerender(<BottomPanel tab="logs" onTabChange={onTabChange} systemStatus="stopped" />)
+    expect(onTabChange).toHaveBeenCalledWith('logs')
+    expect(screen.getByRole('button', { name: 'Minimise panel' })).toBeInTheDocument()
+
+    // Minimised again by the user, it stays so until another recording is saved
+    fireEvent.click(screen.getByRole('button', { name: 'Minimise panel' }))
+    rerender(<BottomPanel tab="logs" onTabChange={onTabChange} systemStatus="stopped" />)
+    expect(screen.getByRole('button', { name: 'Expand panel' })).toBeInTheDocument()
+    expect(onTabChange).toHaveBeenCalledTimes(1)
+  })
+
   it('starts minimised and opens with its arrow button or a tab', () => {
     const onTabChange = vi.fn()
     render(<BottomPanel tab="logs" onTabChange={onTabChange} systemStatus="stopped" />)

@@ -24,6 +24,16 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
   const startH = useRef(0);
   const running = systemStatus === 'running';
 
+  // A recording just saved opens the Logs tab, where its bar offers Open in replay and Show in folder
+  const shownRecording = useRef(state.lastRecording);
+  useEffect(() => {
+    if (state.lastRecording && state.lastRecording !== shownRecording.current) {
+      onTabChange('logs');
+      setCollapsed(false);
+    }
+    shownRecording.current = state.lastRecording;
+  }, [state.lastRecording, onTabChange]);
+
   const tabs: { id: Tab; icon: React.ReactNode; label: string }[] = [
     { id: 'logs',    icon: <Terminal size={11} />,  label: 'Logs' },
     { id: 'stats',   icon: <BarChart2 size={11} />, label: 'Statistics' },
