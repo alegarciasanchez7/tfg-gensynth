@@ -25,6 +25,7 @@ This guide covers GenSynth **0.6.0**. For a quick overview, see the [README](REA
    - [Outputs](#outputs) · [File Output](#file-output-built-in) ·
      [Live monitor](#live-monitor) · [RabbitMQ](#rabbitmq-connector-built-in)
 8. [Simulation clock and settings](#simulation-clock-and-settings)
+   - [Ticks](#ticks) · [Pausing the simulation](#pausing-the-simulation) · [Settings](#settings)
 9. [Variables](#variables)
    - [Creating a variable](#creating-a-variable) · [Scopes](#scopes) ·
      [The variable editor](#the-variable-editor)
@@ -152,7 +153,7 @@ GenSynth includes two connectors, ready to use after installing: **File Output**
 
 | Area | What you find there |
 |---|---|
-| **Top bar** | Project name (a `*` means unsaved changes), status (**RUNNING** / **STOPPED**), **START** / **STOP**, **REC** ([record the run](#recording-a-run)), **New**, **Load**, **Replay** ([open a recording](#opening-a-recording)), **Save**, **Save as**, **Connectors (N)** (catalog), **+** (import a plugin), **Feedback**, the version and the ⚙ **Settings** button. |
+| **Top bar** | Project name (a `*` means unsaved changes), status (**RUNNING** / **PAUSED** / **STOPPED**), **START** / **STOP**, the pause button ([pause the run](#pausing-the-simulation)), **REC** ([record the run](#recording-a-run)), **New**, **Load**, **Replay** ([open a recording](#opening-a-recording)), **Save**, **Save as**, **Connectors (N)** (catalog), **+** (import a plugin), **Feedback**, the version (on screens 1536 pixels wide or more; it is also in **Settings**) and the ⚙ **Settings** button. |
 | **Resource bar** | Live metrics, see below. |
 | **Left panel – GROUPS & FLOWS** | Your groups and the flows inside them. **+ ADD** opens a menu with **Add Group** and **Add Flow**. Each flow shows its live **msg/s**, **sent** (messages delivered), **fails** (messages that could not be generated or sent) and, when above 0, **dropped** in amber (messages lost on purpose by [event loss](#event-loss)), plus chips with the variables its template uses. A locked group shows a lock icon. The footer shows how many groups are running (locked groups never count) and how many are locked. Below the groups, **OUTPUTS** lists every [output](#outputs) of the project. |
 | **Center** | The editor of the selected group, flow, output or variable, with a breadcrumb at the top. |
@@ -577,7 +578,7 @@ How outages work:
 - Outside an outage, each message is lost with the **Random loss (%)** probability.
 - When the length is equal to or greater than the cycle, an amber warning says that every message
   of the flow is lost.
-- **START**, and resuming a paused group, restart the cycle at tick 0.
+- **START** restarts the cycle at tick 0; resuming after the pause button goes on with it.
 
 Good to know:
 
@@ -858,6 +859,22 @@ running. While running, the settings show the measured tick rate.
 > advances one step every 5 ticks. A GROUP or GLOBAL variable gives **one value per tick**: every
 > flow that sends on that tick receives the same value, and it advances one step per tick however
 > many flows use it (see [Scopes](#scopes)).
+
+### Pausing the simulation
+
+While the simulation runs, the pause button next to **STOP** (⏸) pauses it: the status turns
+**PAUSED**, no flow sends and the clock stops counting ticks. The connections, the output files,
+the counters and the [recording](#recording-a-run) stay open.
+
+The same button, now a play button (▶), resumes the run where it left off:
+
+- The output files go on growing: no new file and no new session folder.
+- The tick count goes on, and so do *Every N ticks*, the start delays and the
+  [event loss](#event-loss) cycles.
+- A recording stays one file. A replay at the original pace waits as long as the pause lasted.
+
+**STOP** ends the run, running or paused. A message that a flow had generated but not yet sent
+when you paused is not sent: it stays counted as generated.
 
 ### Settings
 
@@ -1748,8 +1765,8 @@ a run after it ends.
    failed).
 3. Click **Record next run**. REC turns red: the next START records.
 
-While it records, REC shows the messages and the size of the file so far; **STOP** closes the
-file. Each START with REC on writes a new file, so **Turn off** in the REC panel when you
+While it records, REC shows the messages and the size of the file so far; the pause button keeps
+the file open (the run goes on in it after resuming) and **STOP** closes it. Each START with REC on writes a new file, so **Turn off** in the REC panel when you
 do not want to record more runs. REC is not kept when GenSynth closes.
 
 When the file is closed, the **Logs** tab opens and its **Recording saved** line shows its

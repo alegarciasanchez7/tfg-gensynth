@@ -1,6 +1,7 @@
 ## What's new in 0.7.0
 
 - **Record a run:** turn on **REC** before **START** to save every message in a `.gsrec` file: its order, time, flow, output, result, exact text and the value of each variable. Choose the file and which results to record (sent, failed, dropped). Passwords are never saved.
+- **Pause:** the new button next to **STOP** pauses the simulation and resumes it where it left off, with the same output files, tick count and recording.
 - **Replay mode:** open a recording with **Replay**, **Load**, a double click or **Open in replay**. The timeline and the feed show every message, with filters, search and its detail. The project stays loaded behind it.
 - **RERUN:** send the messages again, exactly as they were, to copies of the recorded outputs: at the original pace (×1 to ×1000), as fast as possible or at a fixed rate, for a range of messages, once, N times or until stopped. Change an output before sending, for example another queue. A File Output replay writes the same file, byte for byte.
 - **Analysis:** charts of the messages per second of each flow, a variable over time, the distribution of its values and the routes of point variables on the map.
