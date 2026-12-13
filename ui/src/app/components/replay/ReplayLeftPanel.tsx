@@ -1,5 +1,5 @@
 import { AlertTriangle, KeyRound, Pencil } from 'lucide-react';
-import type { RecordedOutput, RecordingOpened } from '../../types';
+import type { RecordedOutput, RecordingOpened, RecordingResult } from '../../types';
 import { Checkbox } from '../ui/checkbox';
 import { formatDuration, formatFileSize } from '../../core/recordingFiles';
 import { formatDateTime, formatInteger } from '../../core/replayFormat';
@@ -69,7 +69,8 @@ function OutputNotes({ output, edits }: Readonly<{ output: RecordedOutput; edits
  */
 export function ReplayLeftPanel({ recording, shownFlows, onToggleFlow, outputEdits, onEditOutput }: Readonly<ReplayLeftPanelProps>) {
   const { header } = recording;
-  const dropped = header.results.includes('dropped') ? formatInteger(recording.dropped) : 'not recorded';
+  // A result left out of the recording has no count: it says so instead of showing 0
+  const count = (result: RecordingResult, value: number) => (header.results.includes(result) ? formatInteger(value) : 'not recorded');
   const startedAt = header.startedAt ?? recording.firstTime;
   return (
     <aside
@@ -82,8 +83,8 @@ export function ReplayLeftPanel({ recording, shownFlows, onToggleFlow, outputEdi
         <Row label="Started" value={startedAt ? formatDateTime(startedAt) : '—'} />
         <Row label="Duration" value={formatDuration(recording.durationMs)} />
         <Row label="Messages" value={formatInteger(recording.messages)} />
-        <Row label="Sent / Failed" value={`${formatInteger(recording.sent)} / ${formatInteger(recording.failed)}`} />
-        <Row label="Dropped" value={dropped} />
+        <Row label="Sent / Failed" value={`${count('sent', recording.sent)} / ${count('failed', recording.failed)}`} />
+        <Row label="Dropped" value={count('dropped', recording.dropped)} />
         <Row label="Size" value={`${formatFileSize(recording.bytes)} (.gsrec)`} />
         {header.gensynth && <Row label="Recorded with" value={`GenSynth ${header.gensynth}`} />}
         {!recording.complete && (

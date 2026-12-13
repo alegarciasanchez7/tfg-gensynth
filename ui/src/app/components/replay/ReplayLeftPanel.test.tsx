@@ -22,6 +22,15 @@ describe('ReplayLeftPanel', () => {
     expect(screen.queryByRole('button', { name: 'Edit output broker' })).not.toBeInTheDocument();
   });
 
+  it('says which results were not recorded instead of counting them as 0', () => {
+    const base = openedRecording();
+    const recording = openedRecording({ sent: 0, failed: 23, dropped: 8, header: { ...base.header, results: ['failed', 'dropped'] } });
+    render(<ReplayLeftPanel recording={recording} shownFlows={new Set(['f1', 'f2'])} onToggleFlow={vi.fn()} outputEdits={{}} />);
+
+    expect(screen.getByText('not recorded / 23')).toBeInTheDocument();
+    expect(screen.getByText('8')).toBeInTheDocument();
+  });
+
   it('warns about a file closed abruptly and counts the dropped messages when recorded', () => {
     const base = openedRecording();
     const recording = openedRecording({
