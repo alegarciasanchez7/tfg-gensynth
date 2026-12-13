@@ -1,4 +1,4 @@
-import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingOpened, RecordingResult, RecordingStatus, ReplayMessage, ReplayStatus, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
+import type { Group, OutputMode, MessageFormat, MonitorFileInfo, MonitorMessage, MonitorTarget, OutputFolderInfo, ProjectSettings, RecordingOpened, RecordingResult, RecordingStatus, ReplayAnalysis, ReplayMessage, ReplayStatus, SharedOutput, TickSettings, Variable, VariableScope } from '../types';
 
 /**
  * Tipos para la comunicación con el Core Java
@@ -253,6 +253,7 @@ export type UICommandType =
   | 'OPEN_RECORDING'
   | 'CLOSE_RECORDING'
   | 'GET_REPLAY_MESSAGES'
+  | 'GET_REPLAY_ANALYSIS'
   | 'START_REPLAY'
   | 'PAUSE_REPLAY'
   | 'RESUME_REPLAY'
@@ -656,6 +657,22 @@ export interface ReplayStatusResponsePayload {
   replay?: ReplayStatus;
 }
 
+/** GET_REPLAY_ANALYSIS: the Analysis of a range of the open recording, for some of its flows. */
+export interface GetReplayAnalysisCommandPayload {
+  /** First message, from 1 (default 1). */
+  fromN?: number;
+  /** Last message (default the last one). */
+  toN?: number;
+  /** Flows to take (empty or missing = all). */
+  flows?: string[];
+}
+
+/** Answer of GET_REPLAY_ANALYSIS. */
+export interface ReplayAnalysisResponsePayload {
+  result?: string;
+  analysis: ReplayAnalysis;
+}
+
 /** Answer of GET_REPLAY_MESSAGES. */
 export interface ReplayMessagesResponsePayload {
   offset: number;
@@ -715,6 +732,7 @@ export interface UICommandPayloadMap {
   OPEN_RECORDING: OpenRecordingCommandPayload | undefined;
   CLOSE_RECORDING: undefined;
   GET_REPLAY_MESSAGES: GetReplayMessagesCommandPayload;
+  GET_REPLAY_ANALYSIS: GetReplayAnalysisCommandPayload;
   START_REPLAY: StartReplayCommandPayload;
   PAUSE_REPLAY: undefined;
   RESUME_REPLAY: undefined;

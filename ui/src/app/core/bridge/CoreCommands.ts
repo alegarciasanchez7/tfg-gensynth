@@ -1,5 +1,5 @@
 import { bridge } from '../bridge';
-import type { GetReplayMessagesCommandPayload, OpenOutputFolderResponsePayload, OpenRecordingResponsePayload, ReplayMessagesResponsePayload, ReplayStatusResponsePayload, StartReplayCommandPayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
+import type { GetReplayAnalysisCommandPayload, GetReplayMessagesCommandPayload, OpenOutputFolderResponsePayload, OpenRecordingResponsePayload, ReplayAnalysisResponsePayload, ReplayMessagesResponsePayload, ReplayStatusResponsePayload, StartReplayCommandPayload, OutputFolderResponsePayload, PickRecordingFileResponsePayload, PluginValidationResultPayload, PluginInstallResultPayload, StateFileResponsePayload, UpdateCheckPayload, UpdateRecordingCommandPayload, UpdateRecordingResponsePayload } from '../types';
 import type { Group, MonitorTarget, ProjectSettings, SharedOutput, Variable } from '../../types';
 
 export const CoreCommands = {
@@ -104,6 +104,9 @@ export const CoreCommands = {
   /** A page of the replay feed. */
   getReplayMessages: (query: GetReplayMessagesCommandPayload) =>
     bridge.send<'GET_REPLAY_MESSAGES', ReplayMessagesResponsePayload>('GET_REPLAY_MESSAGES', query),
+  /** The Analysis of a range of the open recording. */
+  getReplayAnalysis: (query: GetReplayAnalysisCommandPayload) =>
+    bridge.send<'GET_REPLAY_ANALYSIS', ReplayAnalysisResponsePayload>('GET_REPLAY_ANALYSIS', query),
   /** Sends a range of the open recording again (RERUN). */
   startReplay: (request: StartReplayCommandPayload) =>
     bridge.send<'START_REPLAY', ReplayStatusResponsePayload>('START_REPLAY', request),

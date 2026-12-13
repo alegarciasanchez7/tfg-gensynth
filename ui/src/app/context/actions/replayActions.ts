@@ -1,6 +1,9 @@
 import { toast } from 'sonner';
 import type { RecordingActionContext } from './recordingActions';
-import type { GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, ReplayStatusResponsePayload, StartReplayCommandPayload } from '../../core/types';
+import type { ReplayAnalysis } from '../../types';
+import type {
+  GetReplayAnalysisCommandPayload, GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, ReplayStatusResponsePayload, StartReplayCommandPayload,
+} from '../../core/types';
 import { CoreCommands } from '../../core/bridge';
 import { commandErrorMessage } from '../../core/errorMessage';
 
@@ -55,6 +58,22 @@ export function getReplayMessages(ctx: RecordingActionContext) {
       return await CoreCommands.getReplayMessages(query);
     } catch (error) {
       ctx.reportCommandError('REPLAY', 'getReplayMessages', error);
+      return null;
+    }
+  };
+}
+
+/**
+ * Reads the Analysis of a range of the open recording.
+ *
+ * @returns the analysis, or null when it could not be read (already reported)
+ */
+export function getReplayAnalysis(ctx: RecordingActionContext) {
+  return async (query: GetReplayAnalysisCommandPayload): Promise<ReplayAnalysis | null> => {
+    try {
+      return (await CoreCommands.getReplayAnalysis(query)).analysis;
+    } catch (error) {
+      ctx.reportCommandError('REPLAY', 'getReplayAnalysis', error);
       return null;
     }
   };

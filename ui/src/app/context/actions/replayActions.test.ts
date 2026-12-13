@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import type { AppAction } from '../reducer';
-import { openedRecording, replayMessage, replayStatus } from '../../../test/replayFixtures';
+import { replayAnalysis, openedRecording, replayMessage, replayStatus } from '../../../test/replayFixtures';
 
 const openRecordingCommand = vi.fn();
 const closeRecordingCommand = vi.fn();
 const getReplayMessagesCommand = vi.fn();
+const getReplayAnalysisCommand = vi.fn();
 const startReplayCommand = vi.fn();
 const stopReplayCommand = vi.fn();
 const pauseReplayCommand = vi.fn();
@@ -15,6 +16,7 @@ vi.mock('../../core/bridge', () => ({
     openRecording: (path?: string) => openRecordingCommand(path),
     closeRecording: () => closeRecordingCommand(),
     getReplayMessages: (query: unknown) => getReplayMessagesCommand(query),
+    getReplayAnalysis: (query: unknown) => getReplayAnalysisCommand(query),
     startReplay: (request: unknown) => startReplayCommand(request),
     pauseReplay: () => pauseReplayCommand(),
     resumeReplay: () => Promise.resolve({}),
@@ -23,7 +25,7 @@ vi.mock('../../core/bridge', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
-const { openRecording, closeRecording, getReplayMessages, startReplay, replayControl } = await import('./replayActions');
+const { openRecording, closeRecording, getReplayMessages, getReplayAnalysis, startReplay, replayControl } = await import('./replayActions');
 
 function coreError(message: string, code: string, details?: Record<string, unknown>) {
   return Object.assign(new Error(message), { code, details });
@@ -106,6 +108,18 @@ describe('replayActions', () => {
     expect(getReplayMessagesCommand).toHaveBeenCalledWith({ offset: 0, limit: 100, flows: ['f1'] });
     expect(await getReplayMessages(ctx)({ offset: 0, limit: 100 })).toBeNull();
     expect(reportCommandError).toHaveBeenCalled();
+  });
+
+  it('reads the analysis of a range, or null when it fails', async () => {
+    const analysis = replayAnalysis();
+    getReplayAnalysisCommand.mockResolvedValueOnce({ status: 'ok', result: 'replay_analysis', analysis })
+      .mockRejectedValueOnce(new Error('No recording is open'));
+    const { ctx, reportCommandError } = setup();
+
+    expect(await getReplayAnalysis(ctx)({ fromN: 1, flows: ['f1'] })).toBe(analysis);
+    expect(getReplayAnalysisCommand).toHaveBeenCalledWith({ fromN: 1, flows: ['f1'] });
+    expect(await getReplayAnalysis(ctx)({ fromN: 1 })).toBeNull();
+    expect(reportCommandError).toHaveBeenCalledWith('REPLAY', 'getReplayAnalysis', expect.any(Error));
   });
 
   it('starts a replay and shows its status', async () => {

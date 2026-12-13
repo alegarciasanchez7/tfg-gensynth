@@ -158,6 +158,12 @@ describe('validateCommand per command type', () => {
     expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, results: ['lost'] })).toMatch(/results/);
     expect(validate('GET_REPLAY_MESSAGES', { offset: 0, limit: 10, text: 3 })).toMatch(/text/);
 
+    expect(validate('GET_REPLAY_ANALYSIS', {})).toBeNull();
+    expect(validate('GET_REPLAY_ANALYSIS', { fromN: 5, toN: 5, flows: ['f1'] })).toBeNull();
+    expect(validate('GET_REPLAY_ANALYSIS', { fromN: 0 })).toMatch(/fromN/);
+    expect(validate('GET_REPLAY_ANALYSIS', { fromN: 5, toN: 4 })).toMatch(/toN/);
+    expect(validate('GET_REPLAY_ANALYSIS', { flows: 'f1' })).toMatch(/flows/);
+
     const rerun = { fromN: 1, toN: 10, flows: ['f1'], results: ['sent'], speed: 'pace', factor: 2, passes: 1, outputs: {} };
     expect(validate('START_REPLAY', rerun)).toBeNull();
     expect(validate('START_REPLAY', { ...rerun, speed: 'max', factor: undefined, passes: null })).toBeNull();

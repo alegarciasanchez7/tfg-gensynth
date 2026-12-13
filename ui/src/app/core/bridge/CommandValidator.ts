@@ -156,6 +156,18 @@ const validateGetReplayMessages: PayloadValidator = (read) => {
   return text === undefined || typeof text === 'string' ? null : new Error('text must be a string');
 };
 
+/** GET_REPLAY_ANALYSIS: an optional range from message 1 and optional flows. */
+const validateGetReplayAnalysis: PayloadValidator = (read) => {
+  const fromN = read('fromN') ?? 1;
+  const toN = read('toN');
+  if (!(Number.isInteger(fromN) && (fromN as number) >= 1)) return new Error('fromN must be a whole number from 1');
+  if (toN !== undefined && !(Number.isInteger(toN) && (toN as number) >= (fromN as number))) {
+    return new Error('toN must be a whole number, with toN >= fromN');
+  }
+  const flows = read('flows');
+  return flows === undefined || isIdList(flows) ? null : new Error('flows must list flow ids');
+};
+
 /** START_REPLAY: a range from message 1, a known speed with its value, the passes and the outputs. */
 const validateStartReplay: PayloadValidator = (read) => {
   const fromN = read('fromN');
@@ -212,6 +224,7 @@ const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
   OPEN_RECORDING: validateOpenRecording,
   CLOSE_RECORDING: noPayload,
   GET_REPLAY_MESSAGES: validateGetReplayMessages,
+  GET_REPLAY_ANALYSIS: validateGetReplayAnalysis,
   START_REPLAY: validateStartReplay,
   PAUSE_REPLAY: noPayload,
   RESUME_REPLAY: noPayload,

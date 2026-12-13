@@ -4,6 +4,7 @@ import { Checkbox } from '../ui/checkbox';
 import { formatDuration } from '../../core/recordingFiles';
 import { formatInteger } from '../../core/replayFormat';
 import { PACE_FACTORS, estimatedPassMs, type ReplayOptions } from '../../core/replayRequest';
+import { Segmented } from './Segmented';
 
 interface ReplayControlsProps {
   recording: RecordingOpened;
@@ -26,32 +27,6 @@ const BUTTON = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[v
 const NUMBER = 'h-7 rounded border border-[var(--c-br1)] bg-[var(--c-bg1)] px-1.5 text-[11px] text-[var(--c-tx1)]';
 const RESULT_LABEL: Record<RecordingResult, string> = { sent: 'Sent', failed: 'Failed', dropped: 'Dropped' };
 const ALL_RESULTS: RecordingResult[] = ['sent', 'failed', 'dropped'];
-
-/** A row of buttons where one is chosen. */
-function Segmented<T extends string | number>({ label, items, value, onPick }: Readonly<{
-  label: string;
-  items: { value: T; text: string }[];
-  value: T;
-  onPick: (value: T) => void;
-}>) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex rounded border border-[var(--c-br1)] overflow-hidden">
-      {items.map((item) => (
-        <button
-          key={item.value}
-          type="button"
-          aria-pressed={item.value === value}
-          onClick={() => onPick(item.value)}
-          className={`px-2 py-1 text-[11px] border-r last:border-r-0 border-[var(--c-br1)] transition-all ${item.value === value
-            ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-semibold'
-            : 'text-[var(--c-tx3)] hover:bg-[var(--c-bg5)]'}`}
-        >
-          {item.text}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** A whole number field: an empty or invalid value is kept as 0, so the controls can explain it. */
 function NumberField({ label, value, onChange, width = 'w-20' }: Readonly<{

@@ -1,4 +1,4 @@
-import type { RecordingOpened, ReplayMessage, ReplayStatus } from '../app/types';
+import type { RecordingOpened, ReplayAnalysis, ReplayMessage, ReplayStatus } from '../app/types';
 import type { ConnectorPluginDescriptor } from '../app/core/types';
 
 /** A recording of two flows (North, South) to one RabbitMQ output whose password was not saved. */
@@ -64,6 +64,57 @@ export function replayMessage(n: number, overrides: Partial<ReplayMessage> = {})
 }
 
 /** A replay of the whole fixture recording, sending its second pass of three. */
+/**
+ * An analysis of the two flows of {@link openedRecording}: three intervals of 10 s, the
+ * temperature of North, the state of South (a text), and a route of each flow.
+ */
+export function replayAnalysis(overrides: Partial<ReplayAnalysis> = {}): ReplayAnalysis {
+  return {
+    fromN: 1,
+    toN: 1200,
+    messages: 1200,
+    sent: 1150,
+    failed: 40,
+    dropped: 10,
+    startMs: 1_000_000,
+    durationMs: 30_000,
+    averagePerSecond: 40,
+    peakPerSecond: 52.5,
+    failedByOutput: { o1: 40 },
+    rate: {
+      startMs: 1_000_000,
+      binMs: 10_000,
+      flows: [
+        { flowId: 'f1', counts: [200, 300, 200] },
+        { flowId: 'f2', counts: [150, 150, 200] },
+      ],
+      failed: [10, 20, 10],
+    },
+    numbers: [{
+      name: 'temperature',
+      flowId: 'f1',
+      count: 700,
+      min: 18.5,
+      avg: 21.25,
+      max: 24,
+      bins: [{ avg: 20, min: 18.5, max: 21 }, null, { avg: 22.5, min: 21, max: 24 }],
+      histogram: { min: 18.5, width: 2.75, counts: [300, 400], sampled: false },
+    }],
+    categories: [{
+      name: 'state',
+      flowId: 'f2',
+      count: 500,
+      values: [{ value: 'open', count: 300 }, { value: 'closed', count: 150 }],
+      others: 50,
+    }],
+    points: [
+      { name: 'position', flowId: 'f1', geographic: true, count: 700, points: [[36.5, -6.28], [36.51, -6.29]] },
+      { name: 'position', flowId: 'f2', geographic: true, count: 500, points: [[36.52, -6.27], [36.53, -6.26]] },
+    ],
+    ...overrides,
+  };
+}
+
 export function replayStatus(overrides: Partial<ReplayStatus> = {}): ReplayStatus {
   return {
     state: 'running',

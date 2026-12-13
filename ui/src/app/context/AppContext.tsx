@@ -417,6 +417,11 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       replayActions.getReplayMessages(recordingContext())(query),
     [recordingContext]
   );
+  const getReplayAnalysis = useCallback(
+    (query: Parameters<AppContextValue['actions']['getReplayAnalysis']>[0]) =>
+      replayActions.getReplayAnalysis(recordingContext())(query),
+    [recordingContext]
+  );
   const startReplay = useCallback(
     (request: Parameters<AppContextValue['actions']['startReplay']>[0]) => replayActions.startReplay(recordingContext())(request),
     [recordingContext]
@@ -474,6 +479,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       openRecording,
       closeRecording,
       getReplayMessages,
+      getReplayAnalysis,
       startReplay,
       pauseReplay,
       resumeReplay,
@@ -509,7 +515,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
     saveProjectStateAs, discardItemChanges, discardAllChanges, setAutoSave, setAutoSaveInterval,
     updateTickSettings, updateGroupsMode, setOutputFolder, openOutputFolder, checkForUpdates, installUpdate, cancelUpdate,
     updateRecording, pickRecordingFile, openRecordingFolder, dismissLastRecording,
-    openRecording, closeRecording, getReplayMessages, startReplay, pauseReplay, resumeReplay, stopReplay,
+    openRecording, closeRecording, getReplayMessages, getReplayAnalysis, startReplay, pauseReplay, resumeReplay, stopReplay,
     setUpdateDialogOpen, skipUpdateVersion, setCheckUpdatesAtStartup, clearUpdateStatus,
     selectGroup, selectOutput, selectFlow, selectVariable, clearVariableSelection, clearSelection,
     toggleGroupExpanded, startGroup, stopGroup, crudActions, getVariables, setFormatTemplate,

@@ -496,6 +496,70 @@ export interface ReplayStatus {
   error: string | null;
 }
 
+/** Messages of each flow over time, in equal intervals. Mirrors ReplayAnalysis.Rate. */
+export interface ReplayAnalysisRate {
+  startMs: number;
+  binMs: number;
+  flows: { flowId: string; counts: number[] }[];
+  /** Failed messages (all flows) in each interval. */
+  failed: number[];
+}
+
+/** A number variable in the messages of one flow. Mirrors ReplayAnalysis.NumberSeries. */
+export interface ReplayNumberSeries {
+  name: string;
+  flowId: string;
+  count: number;
+  min: number;
+  avg: number;
+  max: number;
+  /** Average, lowest and highest in each interval of the rate; null when it has none. */
+  bins: ({ avg: number; min: number; max: number } | null)[];
+  /** Values in equal intervals from min (width 0: every value is the same); sampled over 100,000 values. */
+  histogram: { min: number; width: number; counts: number[]; sampled: boolean };
+}
+
+/** Counts of a list, boolean or text variable in one flow. Mirrors ReplayAnalysis.CategorySeries. */
+export interface ReplayCategorySeries {
+  name: string;
+  flowId: string;
+  count: number;
+  /** The most frequent values, most frequent first. */
+  values: { value: string; count: number }[];
+  /** Values seen that are not listed. */
+  others: number;
+}
+
+/** Points of a point variable in one flow, thinned out evenly. Mirrors ReplayAnalysis.PointSeries. */
+export interface ReplayPointSeries {
+  name: string;
+  flowId: string;
+  /** [latitude, longitude] when true, [x, y] otherwise. */
+  geographic: boolean;
+  count: number;
+  points: [number, number][];
+}
+
+/** The Analysis of a range of the open recording (GET_REPLAY_ANALYSIS). Mirrors ReplayAnalysis. */
+export interface ReplayAnalysis {
+  fromN: number;
+  toN: number;
+  messages: number;
+  sent: number;
+  failed: number;
+  dropped: number;
+  startMs: number;
+  durationMs: number;
+  averagePerSecond: number;
+  peakPerSecond: number;
+  /** Failed messages by output id (outputs without failures left out). */
+  failedByOutput: Record<string, number>;
+  rate: ReplayAnalysisRate;
+  numbers: ReplayNumberSeries[];
+  categories: ReplayCategorySeries[];
+  points: ReplayPointSeries[];
+}
+
 /** One message of the replay feed (GET_REPLAY_MESSAGES). Mirrors RecordedMessage. */
 export interface ReplayMessage {
   /** Order in the recording, from 1. */

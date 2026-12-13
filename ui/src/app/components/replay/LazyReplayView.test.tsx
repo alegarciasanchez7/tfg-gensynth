@@ -13,6 +13,7 @@ describe('LazyReplayView', () => {
         onOpen={vi.fn()}
         onBack={vi.fn()}
         fetchPage={vi.fn(async () => null)}
+        fetchAnalysis={vi.fn(async () => null)}
         onStart={vi.fn(async () => ({ ok: true as const }))}
         onPause={vi.fn()}
         onResume={vi.fn()}

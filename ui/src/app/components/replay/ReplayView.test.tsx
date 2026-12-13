@@ -1,11 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReplayView } from './ReplayView';
-import { openedRecording, rabbitConnector, replayMessage, replayStatus } from '../../../test/replayFixtures';
+import { openedRecording, rabbitConnector, replayAnalysis, replayMessage, replayStatus } from '../../../test/replayFixtures';
 import type { GetReplayMessagesCommandPayload, StartReplayCommandPayload } from '../../core/types';
 import type { StartReplayResult } from '../../context/actions/replayActions';
 import type { ReplayStatus } from '../../types';
+import { stubResizeObserver } from '../../../test/chartMocks';
+
+vi.mock('recharts', async (original) => (await import('../../../test/chartMocks')).sizedRecharts(original));
+vi.mock('react-leaflet', async () => (await import('../../../test/chartMocks')).plainLeaflet());
+
+beforeAll(stubResizeObserver);
 
 function fetchPage() {
   return vi.fn(async (query: GetReplayMessagesCommandPayload) => {
@@ -27,13 +33,14 @@ function renderView({ status = null, onStart = vi.fn(async (): Promise<StartRepl
     onOpen: vi.fn(),
     onBack,
     fetchPage: fetch,
+    fetchAnalysis: vi.fn(async () => replayAnalysis()),
     onStart,
     onPause: vi.fn(),
     onResume: vi.fn(),
     onStop: vi.fn(),
   };
   const view = render(<ReplayView {...props} status={status} />);
-  return { ...view, fetch, onStart, rerenderWith: (next: ReplayStatus | null) => view.rerender(<ReplayView {...props} status={next} />) };
+  return { ...view, props, fetch, onStart, rerenderWith: (next: ReplayStatus | null) => view.rerender(<ReplayView {...props} status={next} />) };
 }
 
 async function givePassword() {
@@ -122,6 +129,22 @@ describe('ReplayView', () => {
     expect(screen.getByTestId('replay-playhead')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Show message 4' }));
     expect(screen.queryByRole('button', { name: 'Range starts here' })).not.toBeInTheDocument();
+  });
+
+  it('shows the analysis of the flows ticked in its own tab', async () => {
+    const { props } = renderView();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Analysis' }));
+
+    expect(await screen.findByText('1,150 sent · 10 dropped · over 30s', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(props.fetchAnalysis).toHaveBeenCalledWith({ fromN: 1, flows: ['f1', 'f2'] });
+
+    // A flow unticked in the left panel is left out of the analysis too
+    await userEvent.click(screen.getByLabelText('North'));
+    await waitFor(() => expect(props.fetchAnalysis).toHaveBeenLastCalledWith({ fromN: 1, flows: ['f2'] }));
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Feed' }));
+    expect(screen.queryByRole('region', { name: 'Messages per second' })).not.toBeInTheDocument();
   });
 
   it('goes back to the editor', async () => {

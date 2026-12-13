@@ -305,6 +305,7 @@ export default function App() {
           onOpen={handleOpenRecordingRequest}
           onBack={() => { void actions.closeRecording(); }}
           fetchPage={actions.getReplayMessages}
+          fetchAnalysis={actions.getReplayAnalysis}
           onStart={actions.startReplay}
           onPause={() => { void actions.pauseReplay(); }}
           onResume={() => { void actions.resumeReplay(); }}

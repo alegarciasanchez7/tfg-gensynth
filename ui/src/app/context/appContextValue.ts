@@ -5,9 +5,9 @@
 
 import { createContext } from 'react';
 import type React from 'react';
-import type { Group, OutputMode, RecordingResult, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
+import type { Group, OutputMode, RecordingResult, ReplayAnalysis, SharedOutput, TickSettings, Variable, VariableScope, VariableType } from '../types';
 import type { PickedProjectFile } from '../core/fileStorage';
-import type { GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, StartReplayCommandPayload, UpdateCheckPayload } from '../core/types';
+import type { GetReplayAnalysisCommandPayload, GetReplayMessagesCommandPayload, ReplayMessagesResponsePayload, StartReplayCommandPayload, UpdateCheckPayload } from '../core/types';
 import type { StartReplayResult } from './actions/replayActions';
 import type { AppAction, AppState } from './reducer';
 import type { CreateFlowHandler, CreateOutputOptions, FlowConfigUpdate, GroupConfigUpdate, OutputConfigUpdate } from './crudTypes';
@@ -59,6 +59,8 @@ export interface AppContextValue {
     closeRecording: () => Promise<void>;
     /** A page of the replay feed; null when it could not be read. */
     getReplayMessages: (query: GetReplayMessagesCommandPayload) => Promise<ReplayMessagesResponsePayload | null>;
+    /** The Analysis of a range of the recording; null when it could not be read. */
+    getReplayAnalysis: (query: GetReplayAnalysisCommandPayload) => Promise<ReplayAnalysis | null>;
     /** RERUN: sends a range of the recording again. */
     startReplay: (request: StartReplayCommandPayload) => Promise<StartReplayResult>;
     pauseReplay: () => Promise<void>;

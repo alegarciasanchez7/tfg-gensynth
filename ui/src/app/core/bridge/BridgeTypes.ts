@@ -83,6 +83,7 @@ export const SUPPORTED_COMMANDS = new Set<UICommandType>([
   'OPEN_RECORDING',
   'CLOSE_RECORDING',
   'GET_REPLAY_MESSAGES',
+  'GET_REPLAY_ANALYSIS',
   'START_REPLAY',
   'PAUSE_REPLAY',
   'RESUME_REPLAY',
@@ -101,6 +102,8 @@ export const USER_DIALOG_COMMANDS: ReadonlySet<UICommandType> = new Set<UIComman
   'PICK_RECORDING_FILE',
   // Its open dialog (desktop), then reading the whole file, which takes a while for large recordings
   'OPEN_RECORDING',
+  // Reads every message of the range: may take longer than the timeout for millions of them
+  'GET_REPLAY_ANALYSIS',
 ]);
 
 export interface EventMap {

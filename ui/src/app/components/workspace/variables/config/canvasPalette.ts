@@ -108,8 +108,12 @@ function subscribeToTheme(onChange: () => void): () => void {
   return () => observer.disconnect();
 }
 
+/** Whether the app shows the dark theme; the component renders again when the theme changes. */
+export function useDarkTheme(): boolean {
+  return useSyncExternalStore(subscribeToTheme, isDarkTheme, isDarkTheme);
+}
+
 /** Palette of the current theme; the component renders again when the theme changes. */
 export function useCanvasPalette(): CanvasPalette {
-  const dark = useSyncExternalStore(subscribeToTheme, isDarkTheme, isDarkTheme);
-  return dark ? DARK_CANVAS_PALETTE : LIGHT_CANVAS_PALETTE;
+  return useDarkTheme() ? DARK_CANVAS_PALETTE : LIGHT_CANVAS_PALETTE;
 }
