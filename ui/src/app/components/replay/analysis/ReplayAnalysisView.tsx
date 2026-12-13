@@ -108,7 +108,7 @@ export function ReplayAnalysisView({ recording, range, shownFlows, onToggleFlow,
           {analysis.messages === 0
             ? <EmptyChart>No messages of these flows in this range.</EmptyChart>
             : (
-              <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
                 <ReplayRateChart analysis={analysis} flowNames={flowNames} colors={colors} />
                 <ReplayVariableChart analysis={analysis} flowNames={flowNames} colors={colors} />
                 <ReplayDistributionChart analysis={analysis} flowNames={flowNames} colors={colors} />
