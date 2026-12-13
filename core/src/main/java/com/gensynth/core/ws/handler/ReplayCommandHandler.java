@@ -10,6 +10,7 @@ import com.gensynth.core.recording.RecordedMessage;
 import com.gensynth.core.recording.RecordedResult;
 import com.gensynth.core.recording.RecordingIndex;
 import com.gensynth.core.recording.RecordingTimeline;
+import com.gensynth.core.recording.ReplayAnalysis;
 import com.gensynth.core.recording.ReplayPage;
 import com.gensynth.core.recording.ReplayQuery;
 import com.gensynth.core.recording.ReplayRequest;
@@ -40,7 +41,8 @@ import static com.gensynth.core.ws.BridgeProtocol.INVALID_PAYLOAD;
 
 /**
  * Replay mode: OPEN_RECORDING, CLOSE_RECORDING, GET_REPLAY_MESSAGES, and the RERUN of the open
- * recording (START_REPLAY, PAUSE_REPLAY, RESUME_REPLAY, STOP_REPLAY, with REPLAY_STATUS).
+ * recording (START_REPLAY, PAUSE_REPLAY, RESUME_REPLAY, STOP_REPLAY, with REPLAY_STATUS), and the
+ * Analysis of a range of it (GET_REPLAY_ANALYSIS).
  *
  * Opening reads the whole file once (it may take a few seconds for millions of messages), so it
  * runs in the background: the command is answered, and {@code RECORDING_OPENED} broadcast, when
@@ -191,6 +193,44 @@ public class ReplayCommandHandler implements CommandHandler {
         } catch (IOException ex) {
             server.sendError(conn, commandId, "READ_FAILED", "The recording could not be read: " + ex.getMessage(), Map.of());
         }
+    }
+
+    /**
+     * Handles GET_REPLAY_ANALYSIS: {@code { fromN?, toN?, flows? }} (the whole recording and every
+     * flow by default). The messages are read in the background; the answer {@code { analysis }}
+     * comes when they have been.
+     *
+     * @param conn      the connection
+     * @param payload   the payload
+     * @param commandId the command identifier
+     */
+    public void handleGetReplayAnalysis(WebSocket conn, JsonNode payload, String commandId) {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        if (!service().isOpen()) {
+            server.sendError(conn, commandId, "NO_RECORDING_OPEN", "No recording is open", Map.of());
+            return;
+        }
+        JsonNode node = payload == null ? MissingNode.getInstance() : payload;
+        long fromN = node.path("fromN").asLong(1);
+        long toN = node.path("toN").isNumber() ? node.path("toN").asLong() : Long.MAX_VALUE;
+        if (fromN < 1 || toN < fromN) {
+            server.sendError(conn, commandId, INVALID_PAYLOAD,
+                "The range must go from message 1 on, and end after it starts", Map.of(FIELD, "fromN"));
+            return;
+        }
+        Set<String> flows = new HashSet<>();
+        node.path("flows").forEach(flow -> flows.add(flow.asText()));
+        ctx.getScheduler().execute(() -> {
+            try {
+                ReplayAnalysis analysis = service().analysis(fromN, toN, flows);
+                server.sendAck(conn, commandId, "replay_analysis", Map.of("analysis", analysis));
+            } catch (IllegalStateException ex) {
+                server.sendError(conn, commandId, "NO_RECORDING_OPEN", "No recording is open", Map.of());
+            } catch (IOException | RuntimeException ex) {
+                logger.error("The analysis of the recording failed", ex);
+                server.sendError(conn, commandId, "READ_FAILED", "The recording could not be read: " + ex.getMessage(), Map.of());
+            }
+        });
     }
 
     /**

@@ -185,6 +185,32 @@ public class ReplayModeTest {
     }
 
     @Test
+    public void analysesARangeOfTheRecording() throws Exception {
+        send("GET_REPLAY_ANALYSIS", "analysis-0", "{}");
+        assertEquals("NO_RECORDING_OPEN", reply("analysis-0").path("payload").path("code").asText());
+        open(recording());
+
+        send("GET_REPLAY_ANALYSIS", "analysis-1", "{}");
+        JsonNode reply = awaitReply("analysis-1").path("payload");
+        assertEquals("replay_analysis", reply.path("result").asText());
+        JsonNode analysis = reply.path("analysis");
+        assertEquals(3, analysis.path("messages").asInt());
+        assertEquals(1, analysis.path("failed").asInt());
+        assertEquals(1, analysis.path("failedByOutput").path("o1").asInt());
+        assertEquals(1_000, analysis.path("durationMs").asLong());
+        assertEquals("t", analysis.path("numbers").get(0).path("name").asText());
+        assertEquals(20.5, analysis.path("numbers").get(0).path("avg").asDouble(), 1e-9);
+
+        send("GET_REPLAY_ANALYSIS", "analysis-2", "{\"fromN\":2,\"toN\":3,\"flows\":[\"f2\"]}");
+        JsonNode range = awaitReply("analysis-2").path("payload").path("analysis");
+        assertEquals(1, range.path("messages").asInt());
+        assertEquals("p", range.path("numbers").get(0).path("name").asText());
+
+        send("GET_REPLAY_ANALYSIS", "analysis-3", "{\"fromN\":3,\"toN\":2}");
+        assertEquals("INVALID_PAYLOAD", reply("analysis-3").path("payload").path("code").asText());
+    }
+
+    @Test
     public void theSimulationCannotStartWhileARecordingIsOpen() throws Exception {
         open(recording());
 

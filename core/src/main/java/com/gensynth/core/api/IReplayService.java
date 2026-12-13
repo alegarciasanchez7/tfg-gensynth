@@ -1,12 +1,14 @@
 package com.gensynth.core.api;
 
 import com.gensynth.core.recording.RecordingIndex;
+import com.gensynth.core.recording.ReplayAnalysis;
 import com.gensynth.core.recording.ReplayPage;
 import com.gensynth.core.recording.ReplayQuery;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Replay mode: one recording ({@code .gsrec}) open at a time, read page by page.
@@ -51,4 +53,18 @@ public interface IReplayService {
      * @throws IOException           if the recording cannot be read
      */
     ReplayPage page(ReplayQuery query) throws IOException;
+
+    /**
+     * The Analysis of a range of the open recording, for some of its flows. Reads every message
+     * of the range (seconds for millions of them); the last one is kept, so asking again for the
+     * same range and flows costs nothing.
+     *
+     * @param fromN   first message, from 1
+     * @param toN     last message (past the end = the last one)
+     * @param flowIds flows to take (empty = all)
+     * @return the analysis
+     * @throws IllegalStateException if no recording is open
+     * @throws IOException           if the recording cannot be read
+     */
+    ReplayAnalysis analysis(long fromN, long toN, Set<String> flowIds) throws IOException;
 }

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Keeps the recording open in replay mode and reads its feed.
@@ -31,6 +32,12 @@ public final class ReplayService implements IReplayService {
     private RecordingIndex index;
     private ReplayQuery filteredBy;
     private int[] filteredRows;
+    /** The last analysis, with the range and flows it was asked for. */
+    private AnalysisKey analysedFor;
+    private ReplayAnalysis analysis;
+
+    private record AnalysisKey(RecordingIndex index, long fromN, long toN, Set<String> flowIds) {
+    }
 
     /**
      * @param cacheDir folder of the uncompressed copies of the recordings
@@ -58,6 +65,8 @@ public final class ReplayService implements IReplayService {
     public synchronized void close() {
         filteredBy = null;
         filteredRows = null;
+        analysedFor = null;
+        analysis = null;
         if (index == null) {
             return;
         }
@@ -67,6 +76,29 @@ public final class ReplayService implements IReplayService {
             logger.warn("The cache of {} could not be deleted: {}", index.file(), ex.getMessage());
         }
         index = null;
+    }
+
+    @Override
+    public ReplayAnalysis analysis(long fromN, long toN, Set<String> flowIds) throws IOException {
+        AnalysisKey key;
+        synchronized (this) {
+            if (index == null) {
+                throw new IllegalStateException("No recording is open");
+            }
+            key = new AnalysisKey(index, fromN, Math.min(toN, index.size()), Set.copyOf(flowIds));
+            if (key.equals(analysedFor)) {
+                return analysis;
+            }
+        }
+        // Outside the lock: the feed keeps reading pages while the analysis runs
+        ReplayAnalysis result = RecordingAnalyzer.analyze(key.index(), key.fromN(), key.toN(), key.flowIds());
+        synchronized (this) {
+            if (key.index().equals(index)) {
+                analysedFor = key;
+                analysis = result;
+            }
+        }
+        return result;
     }
 
     @Override

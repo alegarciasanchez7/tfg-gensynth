@@ -131,6 +131,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
         "CLOSE_RECORDING",
         "GET_REPLAY_MESSAGES",
         "START_REPLAY",
+        "GET_REPLAY_ANALYSIS",
         "PAUSE_REPLAY",
         "RESUME_REPLAY",
         "STOP_REPLAY"
@@ -794,6 +795,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "CLOSE_RECORDING" -> replayCommandHandler.handleCloseRecording(conn, commandId);
             case "GET_REPLAY_MESSAGES" -> replayCommandHandler.handleGetReplayMessages(conn, payload, commandId);
             case "START_REPLAY" -> replayCommandHandler.handleStartReplay(conn, payload, commandId);
+            case "GET_REPLAY_ANALYSIS" -> replayCommandHandler.handleGetReplayAnalysis(conn, payload, commandId);
             case "PAUSE_REPLAY" -> replayCommandHandler.handlePauseReplay(conn, commandId);
             case "RESUME_REPLAY" -> replayCommandHandler.handleResumeReplay(conn, commandId);
             case "STOP_REPLAY" -> replayCommandHandler.handleStopReplay(conn, commandId);
