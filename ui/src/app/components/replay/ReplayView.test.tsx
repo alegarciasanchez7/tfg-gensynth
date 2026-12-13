@@ -76,21 +76,30 @@ describe('ReplayView', () => {
 
   it('asks for the password not saved, then sends the range again', async () => {
     const { onStart } = renderView();
-
-    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
-    // The output of the ticked flows needs its password first
-    expect(onStart).not.toHaveBeenCalled();
-    await givePassword();
-    expect(screen.getByText(/Password given/)).toBeInTheDocument();
-
     await userEvent.click(screen.getByRole('button', { name: '×10' }));
     await userEvent.click(screen.getByLabelText('South'));
-    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
 
-    expect(onStart).toHaveBeenCalledWith({
+    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
+    // The output of the ticked flows needs its password first; saving it goes on with RERUN
+    expect(onStart).not.toHaveBeenCalled();
+    await givePassword();
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith({
       fromN: 1, toN: 1200, flows: ['f1'], results: ['sent'], speed: 'pace', factor: 10, passes: 1,
       outputs: { o1: { host: 'localhost', port: 5672, password: 's3cret' } },
-    });
+    }));
+    expect(screen.getByText(/Password given/)).toBeInTheDocument();
+  });
+
+  it('does not start when the password asked for is cancelled, nor after a later save', async () => {
+    const { onStart } = renderView();
+    await userEvent.click(screen.getByRole('button', { name: /RERUN/ }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit output broker' }));
+    await givePassword();
+
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   it('opens the output the Core asks a password for', async () => {

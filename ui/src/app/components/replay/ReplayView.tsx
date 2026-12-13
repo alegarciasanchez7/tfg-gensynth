@@ -59,6 +59,8 @@ export function ReplayView({
   const [options, setOptions] = useState<ReplayOptions>(() => defaultReplayOptions(recording));
   const [outputEdits, setOutputEdits] = useState<OutputEdits>({});
   const [editing, setEditing] = useState<string | null>(null);
+  // True while the output dialog asks for a password RERUN needs: saving it goes on with RERUN
+  const [askedByRerun, setAskedByRerun] = useState(false);
 
   const state = status?.state ?? 'idle';
   const active = state === 'starting' || state === 'running' || state === 'paused';
@@ -84,20 +86,34 @@ export function ReplayView({
     setRange(Math.min(selected.n, message.n), Math.max(selected.n, message.n));
   };
 
-  const rerun = async () => {
-    const missing = outputsNeedingPassword(recording, shownFlows, outputEdits)[0];
+  const rerun = async (edits: OutputEdits = outputEdits) => {
+    const missing = outputsNeedingPassword(recording, shownFlows, edits)[0];
     if (missing) {
       toast.warning(`Output '${missing.name}' needs its password: it is not saved in the recording`);
+      setAskedByRerun(true);
       setEditing(missing.id);
       return;
     }
-    const result = await onStart(startReplayPayload(options, shownFlows, outputEdits));
-    if (!result.ok && result.passwordFor) setEditing(result.passwordFor);
+    setAskedByRerun(false);
+    const result = await onStart(startReplayPayload(options, shownFlows, edits));
+    if (!result.ok && result.passwordFor) {
+      setAskedByRerun(true);
+      setEditing(result.passwordFor);
+    }
   };
 
   const saveOutput = (config: Record<string, unknown>) => {
-    if (editing) setOutputEdits((previous) => ({ ...previous, [editing]: config }));
+    if (!editing) return;
+    const edits = { ...outputEdits, [editing]: config };
+    setOutputEdits(edits);
     setEditing(null);
+    // A password RERUN asked for: go on with the next one, or start the replay
+    if (askedByRerun) void rerun(edits);
+  };
+
+  const cancelOutput = () => {
+    setEditing(null);
+    setAskedByRerun(false);
   };
 
   return (
@@ -175,7 +191,7 @@ export function ReplayView({
         connector={connectors.find((connector) => connector.pluginId === editingOutput?.technology) ?? null}
         config={editingOutput ? outputConfig(editingOutput, outputEdits) : {}}
         onSave={saveOutput}
-        onCancel={() => setEditing(null)}
+        onCancel={cancelOutput}
       />
     </div>
   );
