@@ -1746,15 +1746,14 @@ a run after it ends.
    window); a name that already exists gets `_2`, `_3`…
 2. Choose the **Messages to record**: **Sent**, **Failed** and **Dropped** (by default sent and
    failed).
-3. Click **Record next run**. REC turns red: the next START (or **Start** of a group) records.
+3. Click **Record next run**. REC turns red: the next START records.
 
-While it records, REC shows the messages and the size of the file so far. **PAUSE** keeps the
-file open and **RESUME** goes on in the same file; **STOP** (or stopping the last running group)
-closes it. Each START with REC on writes a new file, so **Turn off** in the REC panel when you
+While it records, REC shows the messages and the size of the file so far; **STOP** closes the
+file. Each START with REC on writes a new file, so **Turn off** in the REC panel when you
 do not want to record more runs. REC is not kept when GenSynth closes.
 
-When the file is closed, the **Recording saved** line above the logs shows its name, its totals
-and size, with **Open in replay** and **Show in folder**.
+When the file is closed, the **Logs** tab opens and its **Recording saved** line shows its
+name, its totals and size, with **Open in replay** and **Show in folder**.
 
 Every message is recorded with its order (`#`), time, tick, group, flow, output, result (and the
 reason of a failure), the exact text sent and the value of each variable. The settings of the
@@ -1795,7 +1794,8 @@ exact text recorded (dates inside the messages included), to copies of the recor
   takes.
 - **Range:** from message `#` to `#`; **All** takes the whole recording.
 - **Repeat:** **Once**, **N times** or **Forever** (until **Stop**).
-- **Send:** which recorded results to send again (by default only **Sent**).
+- **Send:** which recorded results to send again (by default only **Sent**, or every result
+  recorded when the sent messages were not).
 
 **RERUN** starts; the pause button waits at the next message and resumes from it, and **Stop**
 ends the replay. Below the bar, the progress shows the pass, the message being sent, the
@@ -1805,7 +1805,7 @@ message being sent. The range and the outputs cannot change while it runs.
 **Outputs:** the replay sends to the outputs recorded, with their settings. The pencil of an
 output changes them for the replay (for example another RabbitMQ queue or host) and asks for the
 password, which was not recorded (**Password needed** marks the outputs that need it; RERUN asks
-for it before starting). These changes are kept until the recording is closed and are never
+for each one and starts once they are saved). These changes are kept until the recording is closed and are never
 written anywhere. File Output writes in a new `REPLAY_FILES_<date>` folder inside the output
 folder, every pass in the same file: sending a whole recording of a File Output makes the same
 file, byte for byte.
@@ -1873,7 +1873,8 @@ Replay started 'plant_2026-12-13_10-30-00.gsrec': messages #1 to #288, original 
   their settings, the names that `--flows` and `--set` take.
 - `replay <file.gsrec> [options]` sends the messages again, in the background, to the recorded
   outputs. Without options it sends the whole recording once, at the original pace, only the
-  messages the outputs accepted, as RERUN does by default. The passwords that were not recorded
+  messages the outputs accepted (or everything recorded, when they were not), as RERUN does by
+  default. The passwords that were not recorded
   are asked in the console, without showing them.
 - `replay` shows the progress; `replay pause`, `replay resume` and `replay stop` pause it, go on
   and stop it. Only one replay runs at a time.
@@ -1884,7 +1885,7 @@ Replay started 'plant_2026-12-13_10-30-00.gsrec': messages #1 to #288, original 
 | **Fixed rate** | `--rate <msg/s>` |
 | **Range** `#` to `#` | `--from <n>` and `--to <n>` |
 | **Repeat**: **Once**, **N times**, **Forever** | `--repeat <n>` or `--repeat forever` (until `replay stop`) |
-| **Send**: **Sent**, **Failed**, **Dropped** | `--send sent,failed,dropped` (by default `sent`) |
+| **Send**: **Sent**, **Failed**, **Dropped** | `--send sent,failed,dropped` (by default `sent`, or what was recorded when it was not) |
 | The ticks of **Flows** | `--flows <name>,<name>` (names with spaces between quotes) |
 | The pencil of an output | `--set <output>.<setting>=<value>`, once for each setting: a recorded one or any other field of its connector, as `see` lists them. Passwords are not typed here: they are asked for. |
 | Pause and **Stop** | `replay pause`, `replay resume`, `replay stop` |
