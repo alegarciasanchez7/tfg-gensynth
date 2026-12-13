@@ -1837,7 +1837,8 @@ are not charted. With millions of messages the analysis takes a few seconds.
 
 ### Recording and replaying from the command line
 
-Both editions of the [command line](#command-line) record and replay too:
+Both editions of the [command line](#command-line) record and replay too, with the same choices as
+RERUN in the app:
 
 ```text
 gensynth> start plant.gsynth --record
@@ -1847,21 +1848,46 @@ gensynth> start plant.gsynth --record
 gensynth> stop 1
 [1] Stopped 'plant.gsynth' after 00:01:12: 288 messages sent, 0 errors
     Recording saved: /home/me/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec (288 messages)
-gensynth> replay ~/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec --speed 10 --repeat 3
+gensynth> see ~/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec
+plant_2026-12-13_10-30-00.gsrec (recorded from plant)
++-- 288 messages over 00:01:12: 288 sent, 0 failed, dropped not recorded
++-- Flows
+|   +-- "Temperature" (Sensors) -> output "readings", 144 messages
+|   `-- "Humidity" (Sensors) -> output "queue", 144 messages
+`-- Outputs
+    +-- "readings" (file): format=txt; not set: outputDir, fileName
+    `-- "queue" (rabbitmq): host=localhost, declareQueue=humidity, password=(not saved: asked on replay); not set: port, username, virtualHost, exchange, exchangeType, exchangeDurable, routingKey
+gensynth> replay ~/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec --speed 10 --repeat 3 --flows Humidity --set queue.declareQueue=test
 Password of output 'queue' (password): ****
 Replay started 'plant_2026-12-13_10-30-00.gsrec': messages #1 to #288, original pace x10, 3 times
+    Sends: sent messages of Humidity (144 a pass)
+    Output 'queue': declareQueue = test
     Output folder: /home/me/GenSynth/REPLAY_FILES_2026_12_13_10_32_00
-    Type 'replay' to see the progress, 'replay stop' to stop it.
+    Type 'replay' to see the progress, 'replay pause' or 'replay stop' to pause or stop it.
 ```
 
 - `start <file.gsynth> --record [file.gsrec]` records that run (in the `recordings` folder of the
   output folder when no file is given), and `--record-results sent,failed,dropped` chooses the
   messages (by default sent and failed).
-- `replay <file.gsrec>` sends every recorded message again, in the background, to its outputs:
-  `--speed <times>` (`2`, `x10`…) or `--speed max`, or `--rate <msg/s>`; `--from <n>` and
-  `--to <n>` for a range; `--repeat <n>` or `--repeat forever`. The passwords that were not
-  recorded are asked in the console, without showing them.
-- `replay` shows the progress and `replay stop` stops it. Only one replay runs at a time.
+- `see <file.gsrec>` shows what a recording holds: its totals, its flows and its outputs with
+  their settings, the names that `--flows` and `--set` take.
+- `replay <file.gsrec> [options]` sends the messages again, in the background, to the recorded
+  outputs. Without options it sends the whole recording once, at the original pace, only the
+  messages the outputs accepted, as RERUN does by default. The passwords that were not recorded
+  are asked in the console, without showing them.
+- `replay` shows the progress; `replay pause`, `replay resume` and `replay stop` pause it, go on
+  and stop it. Only one replay runs at a time.
+
+| In the app | In the command line |
+|---|---|
+| **Speed**: **Original pace** ×1 to ×1000, **Max** | `--speed <times>` (`2`, `x10`, `0.5`…) or `--speed max` |
+| **Fixed rate** | `--rate <msg/s>` |
+| **Range** `#` to `#` | `--from <n>` and `--to <n>` |
+| **Repeat**: **Once**, **N times**, **Forever** | `--repeat <n>` or `--repeat forever` (until `replay stop`) |
+| **Send**: **Sent**, **Failed**, **Dropped** | `--send sent,failed,dropped` (by default `sent`) |
+| The ticks of **Flows** | `--flows <name>,<name>` (names with spaces between quotes) |
+| The pencil of an output | `--set <output>.<setting>=<value>`, once for each setting: a recorded one or any other field of its connector, as `see` lists them. Passwords are not typed here: they are asked for. |
+| Pause and **Stop** | `replay pause`, `replay resume`, `replay stop` |
 
 ---
 
@@ -1900,9 +1926,9 @@ Bye.
 |---|---|
 | `start <file.gsynth>` / `start <id>` | Starts every group of the project. Relative paths start at the current folder; `~` is your user folder; quote paths with spaces. With the id of a stopped simulation, starts that file again. |
 | `start <file.gsynth> --record [file.gsrec]` | Also records the run in a file, to replay it (see [Record and replay](#recording-and-replaying-from-the-command-line)). `--record-results` chooses the messages: `sent`, `failed`, `dropped` (by default `sent,failed`). `stop` closes the file and shows where it is. |
-| `replay <file.gsrec>` / `replay` / `replay stop` | Sends the messages of a recording again, in the background, with `--speed`, `--rate`, `--from`, `--to` and `--repeat`; without a file, shows its progress; `stop` stops it. |
+| `replay <file.gsrec>` / `replay` / `replay pause` / `replay resume` / `replay stop` | Sends the messages of a recording again, in the background, with the choices of RERUN: `--speed`, `--rate`, `--from`, `--to`, `--repeat`, `--send`, `--flows` and `--set` (see [Record and replay](#recording-and-replaying-from-the-command-line)); without a file, shows its progress; `pause`, `resume` and `stop` act on it. |
 | `edit <file.gsynth>` / `edit new` | Opens the project, or a new one, in the GenSynth window to edit it (see below). Not in the [CLI edition](#cli-edition). |
-| `see <file.gsynth>` | Shows what a project contains without running it: the tick (and *Groups run: sequential* when the groups run one after another), the groups (with their start delay, if any), their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. |
+| `see <file.gsynth>` / `see <file.gsrec>` | Shows what a project contains without running it: the tick (and *Groups run: sequential* when the groups run one after another), the groups (with their start delay, if any), their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. With a recording, its totals, flows and outputs. |
 | `stop <id>` / `stop all` | Stops that simulation, or every running one, and closes its connectors. |
 | `tick <id> [value]` / `tick all [value]` | Without a value, shows the tick of the simulation and the ticks it makes per second. With a value, changes it while it runs, to speed it up or slow it down: `500ms`, `2s`, `1m` (from 1 ms up to 24 hours) or `fast` (as fast as possible). The project file is not changed. |
 | `metrics [id]` / `metrics all` | Shows live figures, refreshed every second: without id, one line with the totals of the running simulations and the CPU and memory of the command line; with an id, that simulation (time, messages per second, sent, errors and tick); with `all`, one line per simulation and the totals below. Press any key to go back to the prompt. |
@@ -1925,7 +1951,7 @@ Press **Tab** to complete what you are typing, as in any terminal:
   the closest command); after `stop`, `tick` or `metrics`, it offers the ids with their file
   names (and `all` where it is accepted); after `start`, also the ids of the stopped simulations;
   after `tick <id>`, `fast`; after `plugins`, `add` and `remove`, then the files (`.jar` in
-  green) or the ids of the imported plugins; after `output`, the folders and `default`; after `replay`, the files (`.gsrec` in green) and `stop`, and after its options, `max` (`--speed`) or `forever` (`--repeat`).
+  green) or the ids of the imported plugins; after `output`, the folders and `default`; after `replay`, the files (`.gsrec` in green), `pause`, `resume` and `stop`, and after its options, `max` (`--speed`), `forever` (`--repeat`) or the results (`--send`).
 - The up and down arrows bring back the commands of the session and `Ctrl + C` clears the line
   you are typing.
 

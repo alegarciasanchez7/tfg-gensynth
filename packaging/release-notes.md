@@ -4,7 +4,7 @@
 - **Replay mode:** open a recording with **Replay**, **Load**, a double click or **Open in replay**. The timeline and the feed show every message, with filters, search and its detail. The project stays loaded behind it.
 - **RERUN:** send the messages again, exactly as they were, to copies of the recorded outputs: at the original pace (×1 to ×1000), as fast as possible or at a fixed rate, for a range of messages, once, N times or until stopped. Change an output before sending, for example another queue. A File Output replay writes the same file, byte for byte.
 - **Analysis:** charts of the messages per second of each flow, a variable over time, the distribution of its values and the routes of point variables on the map.
-- **Command line:** `start <file> --record` records a run and `replay <file.gsrec>` sends it again, with `--speed`, `--rate`, `--from`, `--to` and `--repeat`, in both editions.
+- **Command line:** `start <file> --record` records a run, `see <file.gsrec>` shows what it holds and `replay <file.gsrec>` sends it again with the same choices as RERUN (`--speed`, `--rate`, `--from`, `--to`, `--repeat`, `--send`, `--flows` and `--set` for an output's settings), with `replay pause`, `resume` and `stop`, in both editions.
 
 See the [User Guide](https://github.com/alegarciasanchez7/tfg-gensynth/blob/main/USER_GUIDE.md) for details.
 
