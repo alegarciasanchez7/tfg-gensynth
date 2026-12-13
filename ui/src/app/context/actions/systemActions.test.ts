@@ -3,13 +3,19 @@ import { toast } from 'sonner';
 import type { AppAction } from '../reducer';
 
 const startSystemCommand = vi.fn();
+const pauseSystemCommand = vi.fn();
+const resumeSystemCommand = vi.fn();
 
 vi.mock('../../core/bridge', () => ({
-  CoreCommands: { startSystem: () => startSystemCommand() },
+  CoreCommands: {
+    startSystem: () => startSystemCommand(),
+    pauseSystem: () => pauseSystemCommand(),
+    resumeSystem: () => resumeSystemCommand(),
+  },
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
-const { startSystem } = await import('./systemActions');
+const { startSystem, pauseSystem, resumeSystem, togglePause } = await import('./systemActions');
 
 function setup() {
   const dispatched: AppAction[] = [];
@@ -102,5 +108,63 @@ describe('startSystem', () => {
     await action();
 
     expect(dispatched).toEqual([{ type: 'SET_SYSTEM_STATUS', payload: 'running' }]);
+  });
+});
+
+describe('pauseSystem and resumeSystem', () => {
+  beforeEach(() => {
+    pauseSystemCommand.mockReset();
+    resumeSystemCommand.mockReset();
+  });
+
+  it('marks the system as paused, then as running again', async () => {
+    pauseSystemCommand.mockResolvedValue({ status: 'ok' });
+    resumeSystemCommand.mockResolvedValue({ status: 'ok' });
+    const dispatched: AppAction[] = [];
+    const report = vi.fn();
+
+    await pauseSystem((a) => dispatched.push(a), 'websocket', report)();
+    await resumeSystem((a) => dispatched.push(a), 'websocket', report)();
+
+    expect(pauseSystemCommand).toHaveBeenCalledTimes(1);
+    expect(resumeSystemCommand).toHaveBeenCalledTimes(1);
+    expect(dispatched).toEqual([
+      { type: 'SET_SYSTEM_STATUS', payload: 'paused' },
+      { type: 'SET_SYSTEM_STATUS', payload: 'running' },
+    ]);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('keeps the status and reports the error when the Core refuses the pause', async () => {
+    const error = new Error('The simulation is not running');
+    pauseSystemCommand.mockRejectedValue(error);
+    const dispatched: AppAction[] = [];
+    const report = vi.fn();
+
+    await pauseSystem((a) => dispatched.push(a), 'websocket', report)();
+
+    expect(dispatched).toEqual([]);
+    expect(report).toHaveBeenCalledWith('SYSTEM', 'pauseSystem', error);
+  });
+
+  it('pauses without the Core in mock mode', async () => {
+    const dispatched: AppAction[] = [];
+    await pauseSystem((a) => dispatched.push(a), 'mock', vi.fn())();
+    expect(pauseSystemCommand).not.toHaveBeenCalled();
+    expect(dispatched).toEqual([{ type: 'SET_SYSTEM_STATUS', payload: 'paused' }]);
+  });
+});
+
+describe('togglePause', () => {
+  it('pauses while running, resumes while paused and does nothing while stopped', async () => {
+    const pause = vi.fn(() => Promise.resolve());
+    const resume = vi.fn(() => Promise.resolve());
+
+    await togglePause('running', pause, resume)();
+    await togglePause('paused', pause, resume)();
+    await togglePause('stopped', pause, resume)();
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledTimes(1);
   });
 });

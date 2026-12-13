@@ -1,4 +1,5 @@
-export type SystemStatus = 'running' | 'stopped' | 'processing';
+/** 'paused': the run goes on (outputs and recording open) but nothing is sent until RESUME. */
+export type SystemStatus = 'running' | 'paused' | 'stopped' | 'processing';
 export type ConnectionStatus = 'connected' | 'disconnected' | 'error' | 'warning';
 export type GroupStatus = 'running' | 'stopped' | 'paused';
 export type VariableScope = 'local' | 'group' | 'global';

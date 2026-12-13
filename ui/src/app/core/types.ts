@@ -86,7 +86,7 @@ export interface CoreCommandOkPayload {
 }
 
 export interface SystemStatusPayload {
-  status: 'running' | 'stopped' | 'processing';
+  status: 'running' | 'paused' | 'stopped' | 'processing';
   uptime: number;
   totalMessages: number;
   messagesPerSecond: number;
@@ -205,6 +205,8 @@ export interface ConnectorPluginDescriptor {
 export type UICommandType =
   | 'START_SYSTEM'
   | 'STOP_SYSTEM'
+  | 'PAUSE_SYSTEM'
+  | 'RESUME_SYSTEM'
   | 'START_GROUP'
   | 'STOP_GROUP'
   | 'PAUSE_GROUP'
@@ -684,6 +686,8 @@ export interface ReplayMessagesResponsePayload {
 export interface UICommandPayloadMap {
   START_SYSTEM: undefined;
   STOP_SYSTEM: undefined;
+  PAUSE_SYSTEM: undefined;
+  RESUME_SYSTEM: undefined;
   START_GROUP: StartGroupCommandPayload;
   STOP_GROUP: StopGroupCommandPayload;
   PAUSE_GROUP: PauseGroupCommandPayload;

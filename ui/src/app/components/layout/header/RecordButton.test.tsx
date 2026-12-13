@@ -51,6 +51,15 @@ describe('RecordButton', () => {
     expect(screen.getByText('Browse…')).toBeInTheDocument();
   });
 
+  it('keeps showing the recording, not its settings, while the simulation is paused', () => {
+    useState({ state: 'recording', path: '/tmp/run.gsrec', results: ['sent'], messages: 10, bytes: 100 }, 'paused');
+    render(<RecordButton />);
+    fireEvent.click(screen.getByLabelText('REC'));
+
+    expect(screen.getByText('STOP saves the file. PAUSE keeps it open.')).toBeInTheDocument();
+    expect(screen.queryByText('Browse…')).not.toBeInTheDocument();
+  });
+
   it('shows the progress of the recording while the simulation runs', () => {
     useState({ state: 'recording', path: '/tmp/run.gsrec', results: ['sent'], messages: 2500, bytes: 3 * 1024 * 1024 }, 'running');
     render(<RecordButton />);

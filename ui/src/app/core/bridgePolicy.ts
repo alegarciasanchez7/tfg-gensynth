@@ -8,6 +8,8 @@
 export type UICommandType =
   | 'START_SYSTEM'
   | 'STOP_SYSTEM'
+  | 'PAUSE_SYSTEM'
+  | 'RESUME_SYSTEM'
   | 'START_GROUP'
   | 'STOP_GROUP'
   | 'PAUSE_GROUP'

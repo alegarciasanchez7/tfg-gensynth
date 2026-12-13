@@ -126,7 +126,7 @@ describe('validateCommand per command type', () => {
     validateCommand(type, payload as never)?.message ?? null;
 
   it('accepts the commands without payload', () => {
-    for (const type of ['START_SYSTEM', 'STOP_SYSTEM', 'GET_INITIAL_STATE', 'LOAD_STATE', 'SAVE_STATE',
+    for (const type of ['START_SYSTEM', 'STOP_SYSTEM', 'PAUSE_SYSTEM', 'RESUME_SYSTEM', 'GET_INITIAL_STATE', 'LOAD_STATE', 'SAVE_STATE',
       'GET_CONNECTOR_CATALOG', 'SUBSCRIBE_METRICS', 'UNSUBSCRIBE_METRICS', 'PICK_DIRECTORY', 'EXPORT_STATE'] as const) {
       expect(validate(type, undefined)).toBeNull();
     }

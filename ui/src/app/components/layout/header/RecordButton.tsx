@@ -5,6 +5,7 @@ import { useApp } from '../../../context';
 import { RecordPopover } from './RecordPopover';
 import { defaultRecordingPath, formatFileSize, recordingProjectName } from '../../../core/recordingFiles';
 import { formatCount } from '../../../core/metricsFormat';
+import { isSimulationActive } from '../../../core/systemStatus';
 
 const MONO = { fontFamily: 'JetBrains Mono, monospace' };
 
@@ -16,7 +17,8 @@ export function RecordButton() {
   const { state, actions } = useApp();
   const [open, setOpen] = useState(false);
   const { recording } = state;
-  const running = state.systemStatus === 'running';
+  // A paused run is still recorded: REC changes apply from the next START
+  const running = isSimulationActive(state.systemStatus);
   const isDesktop = state.connectionMode === 'jcef';
 
   const proposedPath = recording.defaultFolder

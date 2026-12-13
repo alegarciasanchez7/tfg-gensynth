@@ -317,6 +317,7 @@ export default function App() {
         <Header
           systemStatus={systemStatus}
           onStatusToggle={actions.toggleSystem}
+          onPauseToggle={actions.togglePause}
           onNewProject={handleNewProjectRequest}
           onLoadProject={handleLoadProjectRequest}
           onSaveProject={actions.saveProjectState}

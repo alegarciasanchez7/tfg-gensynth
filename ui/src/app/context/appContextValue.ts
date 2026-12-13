@@ -24,6 +24,8 @@ export interface AppContextValue {
     startSystem: () => Promise<void>;
     stopSystem: () => Promise<void>;
     toggleSystem: () => Promise<void>;
+    /** PAUSE while running, RESUME while paused. */
+    togglePause: () => Promise<void>;
     newProjectState: () => Promise<void>;
     loadProjectState: (file?: PickedProjectFile | null, filePath?: string) => Promise<boolean>;
     saveProjectState: (isAutoSave?: boolean) => Promise<boolean>;

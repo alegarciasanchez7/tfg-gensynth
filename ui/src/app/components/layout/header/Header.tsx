@@ -1,5 +1,5 @@
 import { useState, useMemo, type ReactNode } from 'react';
-import { Power, Square, FolderOpen, Save, Settings, Package, Plus, FilePlus, MessageSquare, Download, History } from 'lucide-react';
+import { Power, Square, Pause, Play, FolderOpen, Save, Settings, Package, Plus, FilePlus, MessageSquare, Download, History } from 'lucide-react';
 import type { SystemStatus, ConnectorHealthSummary, Variable } from '../../../types';
 import type { ConnectorPluginDescriptor } from '../../../core/types';
 import { PluginImportPanel } from './PluginImportPanel';
@@ -11,10 +11,13 @@ import { openExternalUrl } from '../../../core/jcef';
 import { PROJECT_FILE_EXTENSION } from '../../../core/fileStorage';
 import { APP_VERSION } from '../../../core/appInfo';
 import { hasPreStartErrors as checkPreStartErrors } from './preStartCheck';
+import { isSimulationActive } from '../../../core/systemStatus';
 
 interface HeaderProps {
   systemStatus: SystemStatus;
   onStatusToggle: () => void;
+  /** PAUSE while running, RESUME while paused (the button shows only during a run). */
+  onPauseToggle?: () => void;
   onNewProject: () => void;
   onLoadProject: () => Promise<unknown>;
   onSaveProject: () => Promise<unknown>;
@@ -36,6 +39,7 @@ interface HeaderProps {
 
 const systemStatusCfg: Record<SystemStatus, { color: string; dot: string; label: string; pulse: boolean }> = {
   running: { color: 'text-emerald-400', dot: 'bg-emerald-400', label: 'RUNNING', pulse: true },
+  paused: { color: 'text-amber-400', dot: 'bg-amber-400', label: 'PAUSED', pulse: false },
   stopped: { color: 'text-slate-500', dot: 'bg-slate-400', label: 'STOPPED', pulse: false },
   processing: { color: 'text-amber-400', dot: 'bg-amber-400', label: 'PROCESSING', pulse: true },
 };
@@ -76,6 +80,7 @@ function powerButtonToneClass(isRunning: boolean, hasPreStartErrors: boolean): s
 export function Header({
   systemStatus,
   onStatusToggle,
+  onPauseToggle,
   onNewProject,
   onLoadProject,
   onSaveProject,
@@ -94,7 +99,9 @@ export function Header({
   const [showCatalog, setShowCatalog] = useState(false);
   const [showPluginImport, setShowPluginImport] = useState(false);
   const [loadingState, setLoadingState] = useState(false);
-  const isRunning = systemStatus === 'running';
+  // STOP ends the run whether it is sending or paused
+  const isRunning = isSimulationActive(systemStatus);
+  const isPaused = systemStatus === 'paused';
 
   const displayName = currentFileName || 'Untitled';
   // Every project is a .gsynth file, so the extension is hidden to save header width
@@ -170,6 +177,19 @@ export function Header({
             <><Power size={11} /> START</>
           )}
         </button>
+        {isRunning && onPauseToggle && (
+          // Icon only, like a media player: the badge already says RUNNING or PAUSED
+          <button
+            onClick={onPauseToggle}
+            aria-label={isPaused ? 'RESUME' : 'PAUSE'}
+            title={isPaused ? 'Resume the simulation where it left off' : 'Pause the simulation: nothing is sent until you resume it, and the outputs and the recording stay open'}
+            className={`flex items-center justify-center w-7 h-7 rounded border transition-all ${isPaused
+              ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+              : 'border-amber-500/50 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'}`}
+          >
+            {isPaused ? <Play size={11} fill="currentColor" /> : <Pause size={11} fill="currentColor" />}
+          </button>
+        )}
         {recordControl}
       </div>
 
@@ -273,8 +293,8 @@ export function Header({
       {/* Spacer */}
       <div className="flex-1 min-w-[12px]" />
 
-      {/* Version badge */}
-      <div className="text-[10px] text-[var(--c-tx5)] tracking-wider shrink-0 mr-1" style={{ fontFamily: 'JetBrains Mono, monospace' }}>
+      {/* Version badge: Settings shows it too, so narrow screens leave the room to the run controls */}
+      <div className="hidden 2xl:block text-[10px] text-[var(--c-tx5)] tracking-wider shrink-0 mr-1" style={{ fontFamily: 'JetBrains Mono, monospace' }}>
         GenSynth {APP_VERSION}
       </div>
 

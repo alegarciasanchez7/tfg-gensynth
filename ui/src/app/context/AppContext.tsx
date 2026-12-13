@@ -39,6 +39,7 @@ import { useCrudActions } from './hooks/useCrudActions';
 import { useBridgeSubscriptions } from './hooks/useBridgeSubscriptions';
 import { useAutoSave } from './hooks/useAutoSave';
 import { findInvalidItemReference } from './helpers/itemReferenceValidation';
+import { isSimulationActive } from '../core/systemStatus';
 
 // ─────────────────────────────────────────────────────────────
 // Provider
@@ -111,6 +112,15 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
   const toggleSystem = useCallback(
     () => systemActions.toggleSystem(state.systemStatus, startSystem, stopSystem)(),
     [state.systemStatus, startSystem, stopSystem]
+  );
+
+  const togglePause = useCallback(
+    () => systemActions.togglePause(
+      state.systemStatus,
+      systemActions.pauseSystem(dispatch, state.connectionMode, reportCommandError),
+      systemActions.resumeSystem(dispatch, state.connectionMode, reportCommandError),
+    )(),
+    [state.systemStatus, state.connectionMode, reportCommandError]
   );
 
   // Selection Actions
@@ -333,7 +343,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
     getSkippedVersion: () => stateRef.current.skippedUpdateVersion,
     getUnsavedWork: () => ({
       isDirty: stateRef.current.isDirty,
-      isRunning: stateRef.current.systemStatus === 'running',
+      isRunning: isSimulationActive(stateRef.current.systemStatus),
     }),
     reportCommandError,
   }), [reportCommandError]);
@@ -460,6 +470,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       startSystem,
       stopSystem,
       toggleSystem,
+      togglePause,
       newProjectState,
       loadProjectState,
       saveProjectState,
@@ -511,7 +522,7 @@ export function AppProvider({ children, useMockData = false }: Readonly<AppProvi
       toggleTheme,
       clearLogs,
   }), [
-    startSystem, stopSystem, toggleSystem, newProjectState, loadProjectState, saveProjectState,
+    startSystem, stopSystem, toggleSystem, togglePause, newProjectState, loadProjectState, saveProjectState,
     saveProjectStateAs, discardItemChanges, discardAllChanges, setAutoSave, setAutoSaveInterval,
     updateTickSettings, updateGroupsMode, setOutputFolder, openOutputFolder, checkForUpdates, installUpdate, cancelUpdate,
     updateRecording, pickRecordingFile, openRecordingFolder, dismissLastRecording,

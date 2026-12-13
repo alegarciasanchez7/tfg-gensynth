@@ -206,6 +206,8 @@ const validatePluginJar: PayloadValidator = (read, type) =>
 const VALIDATORS: Partial<Record<UICommandType, PayloadValidator>> = {
   START_SYSTEM: noPayload,
   STOP_SYSTEM: noPayload,
+  PAUSE_SYSTEM: noPayload,
+  RESUME_SYSTEM: noPayload,
   GET_INITIAL_STATE: noPayload,
   LOAD_STATE: noPayload,
   SAVE_STATE: noPayload,

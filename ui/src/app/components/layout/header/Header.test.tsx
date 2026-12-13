@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '../../../core/appInfo';
+import type { SystemStatus } from '../../../types';
 
 // The real dialog needs the app context; a stub is enough to check how the header opens it
 vi.mock('./settings/SettingsDialog', () => ({
@@ -36,14 +37,16 @@ function renderHeader(
   currentFileName: string | null,
   update: { version: string | null; onShow?: () => void } = { version: null },
   onOpenRecording?: () => void,
+  power: { status?: SystemStatus; onToggle?: () => void; onPauseToggle?: () => void } = {},
 ) {
   return render(
     <Header
       onOpenRecording={onOpenRecording}
+      onPauseToggle={power.onPauseToggle}
       availableUpdateVersion={update.version}
       onShowUpdate={update.onShow}
-      systemStatus="stopped"
-      onStatusToggle={vi.fn()}
+      systemStatus={power.status ?? 'stopped'}
+      onStatusToggle={power.onToggle ?? vi.fn()}
       onNewProject={vi.fn()}
       onLoadProject={vi.fn().mockResolvedValue(undefined)}
       onSaveProject={vi.fn().mockResolvedValue(undefined)}
@@ -59,6 +62,29 @@ function renderHeader(
 
 describe('Header', () => {
   afterEach(() => cleanup());
+
+  it('shows PAUSE only while running and RESUME while paused, with STOP in both', () => {
+    const onPauseToggle = vi.fn();
+    const onToggle = vi.fn();
+    renderHeader(null, { version: null }, undefined, { status: 'stopped', onPauseToggle });
+    expect(screen.getByRole('button', { name: /START/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /PAUSE/ })).not.toBeInTheDocument();
+    cleanup();
+
+    renderHeader(null, { version: null }, undefined, { status: 'running', onPauseToggle });
+    expect(screen.getByText('RUNNING')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /PAUSE/ }));
+    expect(onPauseToggle).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    renderHeader(null, { version: null }, undefined, { status: 'paused', onPauseToggle, onToggle });
+    expect(screen.getByText('PAUSED')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /PAUSE/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /RESUME/ }));
+    expect(onPauseToggle).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: /STOP/ }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
 
   it('shows a button for an available update that only reopens its dialog', () => {
     const onShow = vi.fn();

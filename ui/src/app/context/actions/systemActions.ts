@@ -57,6 +57,54 @@ export const stopSystem = (
   }
 };
 
+/**
+ * Pauses the running simulation (PAUSE_SYSTEM): nothing is sent until it resumes, and its
+ * outputs and recording stay open.
+ */
+export const pauseSystem = (
+  dispatch: React.Dispatch<AppAction>,
+  connectionMode: string,
+  reportCommandError: (source: string, action: string, error: unknown) => void,
+) => async () => {
+  try {
+    if (connectionMode !== 'mock') {
+      await CoreCommands.pauseSystem();
+    }
+    dispatch({ type: 'SET_SYSTEM_STATUS', payload: 'paused' });
+  } catch (error) {
+    reportCommandError('SYSTEM', 'pauseSystem', error);
+  }
+};
+
+/** Resumes the paused simulation where it left off (RESUME_SYSTEM). */
+export const resumeSystem = (
+  dispatch: React.Dispatch<AppAction>,
+  connectionMode: string,
+  reportCommandError: (source: string, action: string, error: unknown) => void,
+) => async () => {
+  try {
+    if (connectionMode !== 'mock') {
+      await CoreCommands.resumeSystem();
+    }
+    dispatch({ type: 'SET_SYSTEM_STATUS', payload: 'running' });
+  } catch (error) {
+    reportCommandError('SYSTEM', 'resumeSystem', error);
+  }
+};
+
+/** PAUSE while running, RESUME while paused; does nothing while stopped. */
+export const togglePause = (
+  systemStatus: string,
+  pauseFn: () => Promise<void>,
+  resumeFn: () => Promise<void>,
+) => async () => {
+  if (systemStatus === 'running') {
+    await pauseFn();
+  } else if (systemStatus === 'paused') {
+    await resumeFn();
+  }
+};
+
 export const toggleSystem = (
   systemStatus: string,
   startFn: () => Promise<void>,

@@ -116,6 +116,14 @@ describe('BottomPanel', () => {
     expect(screen.getByRole('button', { name: 'Minimise panel' })).toBeInTheDocument()
   })
 
+  it('shows the send rate while running but not while paused', () => {
+    const { rerender } = render(<BottomPanel tab="logs" onTabChange={vi.fn()} systemStatus="running" />)
+    expect(screen.getByText(/msg\/s/)).toBeInTheDocument()
+
+    rerender(<BottomPanel tab="logs" onTabChange={vi.fn()} systemStatus="paused" />)
+    expect(screen.queryByText(/msg\/s/)).not.toBeInTheDocument()
+  })
+
   it('renders connector health in the logs tab', () => {
     render(
       <BottomPanel

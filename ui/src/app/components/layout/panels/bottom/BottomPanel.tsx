@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Terminal, BarChart2, Eye, ChevronUp, ChevronDown } from 'lucide-react';
 import { useApp } from '../../../../context';
 import type { SystemStatus } from '../../../../types';
+import { isSimulationActive } from '../../../../core/systemStatus';
 import { LogsView } from './LogsView';
 import { StatsView } from './StatsView';
 import { PreviewView } from './PreviewView';
@@ -23,6 +24,8 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
   const startY = useRef(0);
   const startH = useRef(0);
   const running = systemStatus === 'running';
+  // A paused run keeps its counters on show until STOP
+  const active = isSimulationActive(systemStatus);
 
   // A recording just saved opens the Logs tab, where its bar offers Open in replay and Show in folder
   const shownRecording = useRef(state.lastRecording);
@@ -132,8 +135,8 @@ export function BottomPanel({ tab, onTabChange, systemStatus }: Readonly<BottomP
               onDismissRecording={actions?.dismissLastRecording}
             />
           )}
-          {tab === 'stats'   && <StatsView running={running} />}
-          {tab === 'preview' && <PreviewView running={running} />}
+          {tab === 'stats'   && <StatsView running={active} />}
+          {tab === 'preview' && <PreviewView running={active} />}
         </div>
       )}
     </div>

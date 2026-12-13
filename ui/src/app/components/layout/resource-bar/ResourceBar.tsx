@@ -1,5 +1,6 @@
 import { Cpu, MemoryStick, ArrowUpRight, ArrowDownLeft, Server, Clock4, Timer } from 'lucide-react';
 import { useSystemStatus, useMetrics } from '../../../context';
+import { isSimulationActive } from '../../../core/systemStatus';
 import { barColorClass, buildResourceMetrics, type MetricLabel } from './resourceMetrics';
 
 /** Icon of each metric. */
@@ -16,7 +17,7 @@ const METRIC_ICONS: Record<MetricLabel, React.ReactNode> = {
 export function ResourceBar() {
   const systemStatus = useSystemStatus();
   const { metrics } = useMetrics();
-  const running = systemStatus === 'running';
+  const running = isSimulationActive(systemStatus);
 
   const uiMetrics = buildResourceMetrics(metrics, running);
 

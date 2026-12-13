@@ -6,6 +6,8 @@ export const CoreCommands = {
   // System
   startSystem: () => bridge.send('START_SYSTEM'),
   stopSystem: () => bridge.send('STOP_SYSTEM'),
+  pauseSystem: () => bridge.send('PAUSE_SYSTEM'),
+  resumeSystem: () => bridge.send('RESUME_SYSTEM'),
   getInitialState: () => bridge.send('GET_INITIAL_STATE'),
   /** Opens the file dialog; with a path (desktop mode), loads that file without it. */
   loadState: (filePath?: string) =>

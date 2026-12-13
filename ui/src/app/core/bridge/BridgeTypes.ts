@@ -35,6 +35,8 @@ export type PendingCommand = {
 export const SUPPORTED_COMMANDS = new Set<UICommandType>([
   'START_SYSTEM',
   'STOP_SYSTEM',
+  'PAUSE_SYSTEM',
+  'RESUME_SYSTEM',
   'START_GROUP',
   'STOP_GROUP',
   'GET_INITIAL_STATE',
