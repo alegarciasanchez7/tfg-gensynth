@@ -219,7 +219,7 @@ public class CliShellTest {
         assertTrue(output, output.contains("No problems found: it can start."));
         assertTrue(output, output.contains("`-- Problems (3)"));
         assertTrue(output, output.contains("Group \"Sensors\" / flow \"Humidity\": Connector 'nope' of output 'Humidity' is not installed"));
-        assertTrue(output, output.contains("Error: Usage: see <file.gsynth>"));
+        assertTrue(output, output.contains("Error: Usage: see <file.gsynth|file.gsrec>"));
         assertTrue("see starts nothing", manager.list().isEmpty());
     }
 

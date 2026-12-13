@@ -30,6 +30,9 @@ class CliHighlighter implements Highlighter {
     record Word(int start, int end, String text) {
     }
 
+    /** The words that {@code replay} takes instead of a recording. */
+    private static final Set<String> REPLAY_WORDS = Set.of("stop", "pause", "resume", "status");
+
     private final ISimulationManager manager;
     private final ProjectFileCheck projects;
     private final Path workingDir;
@@ -100,7 +103,7 @@ class CliHighlighter implements Highlighter {
     private AttributedStyle argumentStyle(String command, String argument) {
         return switch (command) {
             case "start" -> startStyle(argument);
-            case "see" -> pathStyle(argument);
+            case "see" -> RecordingFormat.hasExtension(argument) ? replayStyle(argument) : pathStyle(argument);
             case "replay" -> replayStyle(argument);
             case "edit" -> "new".equalsIgnoreCase(argument) ? CliTheme.ACCENT : pathStyle(argument);
             case "stop", "tick" -> idStyle(argument, true, true);
@@ -163,9 +166,12 @@ class CliHighlighter implements Highlighter {
         return PluginCommands.imported(manager, raw).isPresent() ? CliTheme.ACCENT : CliTheme.ERROR;
     }
 
-    /** A recording in green, another file in yellow, a folder in blue; {@code stop} and {@code status} in magenta. */
+    /**
+     * A recording in green, another file in yellow, a folder in blue; {@code stop}, {@code pause},
+     * {@code resume} and {@code status} in magenta.
+     */
     private AttributedStyle replayStyle(String raw) {
-        if ("stop".equalsIgnoreCase(raw) || "status".equalsIgnoreCase(raw)) {
+        if (REPLAY_WORDS.contains(raw.toLowerCase(Locale.ROOT))) {
             return CliTheme.ACCENT;
         }
         Path path;

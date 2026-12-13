@@ -89,6 +89,9 @@ public class CliHighlighterTest {
         assertEquals(CliTheme.INFO, styleAt("replay docs", 7));
         assertEquals(CliTheme.PLAIN, styleAt("replay ru", 7));
         assertEquals(CliTheme.ACCENT, styleAt("replay stop", 7));
+        assertEquals(CliTheme.ACCENT, styleAt("replay pause", 7));
+        assertEquals(CliTheme.ACCENT, styleAt("replay resume", 7));
+        assertEquals(CliTheme.SUCCESS, styleAt("see run.gsrec", 4));
     }
 
     @Test

@@ -19,6 +19,7 @@ import com.gensynth.core.persistence.ProjectFileFormat;
 import com.gensynth.core.recording.RecordingCodec;
 import com.gensynth.core.recording.RecordingFormat;
 import com.gensynth.core.recording.RecordingIndex;
+import com.gensynth.core.recording.RecordingReport;
 import com.gensynth.core.recording.ReplayClock;
 import com.gensynth.core.recording.ReplayEngine;
 import com.gensynth.core.recording.ReplayRequest;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -368,27 +370,72 @@ public class SimulationManager implements ISimulationManager {
     }
 
     @Override
+    public RecordingReport inspectRecording(Path recording) {
+        synchronized (replayLock) {
+            Path file = existingRecording(recording);
+            Optional<RecordingIndex> open = replayService.current().filter(index -> index.file().equals(file));
+            if (open.isPresent()) {
+                return RecordingReport.of(open.get());
+            }
+            if (!replayEngine.status().isActive()) {
+                return RecordingReport.of(openRecording(file));
+            }
+            // A replay of another file is running: read this one apart, without closing it
+            try (RecordingIndex index = RecordingIndex.open(file,
+                AppPaths.current().stateDir().resolve(REPLAY_CACHE_FOLDER + "-see"), new RecordingCodec())) {
+                return RecordingReport.of(index);
+            } catch (IOException e) {
+                throw new IllegalArgumentException("Cannot read " + recording + ": " + e.getMessage(), e);
+            }
+        }
+    }
+
+    @Override
     public ReplayStatus startReplay(Path recording, ReplayRequest request) {
         synchronized (replayLock) {
             if (replayEngine.status().isActive()) {
                 throw new IllegalStateException("A replay is already running: stop it first (replay stop)");
             }
-            if (!Files.isRegularFile(recording)) {
-                throw new IllegalArgumentException("File not found: " + recording);
-            }
+            Path file = existingRecording(recording);
             RecordingIndex index = replayService.current()
-                .filter(open -> open.file().equals(recording.toAbsolutePath().normalize()))
-                .orElse(null);
-            if (index == null) {
-                try {
-                    index = replayService.open(recording.toAbsolutePath().normalize());
-                } catch (IOException e) {
-                    throw new IllegalArgumentException("Cannot read " + recording + ": " + e.getMessage(), e);
-                }
-            }
+                .filter(open -> open.file().equals(file))
+                .orElseGet(() -> openRecording(file));
             replayEngine.start(index, request, outputFolders.newReplay(warning -> { }));
             return replayEngine.status();
         }
+    }
+
+    private static Path existingRecording(Path recording) {
+        if (!Files.isRegularFile(recording)) {
+            throw new IllegalArgumentException("File not found: " + recording);
+        }
+        return recording.toAbsolutePath().normalize();
+    }
+
+    private RecordingIndex openRecording(Path file) {
+        try {
+            return replayService.open(file);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public ReplayStatus pauseReplay() {
+        if (!"running".equals(replayEngine.status().state())) {
+            throw new IllegalStateException("No replay is running: start one with replay <file.gsrec>");
+        }
+        replayEngine.pause();
+        return replayEngine.status();
+    }
+
+    @Override
+    public ReplayStatus resumeReplay() {
+        if (!"paused".equals(replayEngine.status().state())) {
+            throw new IllegalStateException("No replay is paused");
+        }
+        replayEngine.resume();
+        return replayEngine.status();
     }
 
     @Override

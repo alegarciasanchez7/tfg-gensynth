@@ -188,8 +188,12 @@ public class CliCompleterTest {
 
         Set<String> first = values("replay ");
         assertTrue(first.toString(), first.contains("run.gsrec"));
-        assertTrue(first.contains("stop"));
-        assertEquals(Set.of("--speed", "--rate", "--from", "--to", "--repeat"), values("replay run.gsrec "));
+        assertTrue(first.containsAll(Set.of("stop", "pause", "resume")));
+        assertEquals(Set.of("--speed", "--rate", "--from", "--to", "--repeat", "--send", "--flows", "--set"),
+            values("replay run.gsrec "));
+        assertTrue(values("replay run.gsrec --send ").containsAll(Set.of("sent", "sent,failed", "sent,failed,dropped")));
+        assertTrue(values("replay run.gsrec --flows ").isEmpty());
+        assertTrue(values("see ").contains("run.gsrec"));
         assertEquals(Set.of("max"), values("replay run.gsrec --speed "));
         assertEquals(Set.of("forever"), values("replay run.gsrec --repeat "));
         assertTrue(values("replay run.gsrec --rate ").isEmpty());

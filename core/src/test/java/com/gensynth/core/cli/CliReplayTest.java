@@ -156,6 +156,109 @@ public class CliReplayTest {
         assertFalse(output(), output().contains("s3cret"));
     }
 
+    /**
+     * Writes a recording of two flows of group Plant, each to its File Output: Temperature
+     * (output Temps) with 4 sent and 2 failed messages, Pressure (output Press) with 3 sent.
+     */
+    private Path twoFlows(String name) throws Exception {
+        RecordingCodec codec = new RecordingCodec();
+        ObjectNode header = codec.mapper().createObjectNode();
+        header.put("format", RecordingFormat.FORMAT_ID);
+        header.put("version", RecordingFormat.VERSION);
+        header.put("project", "plant");
+        header.putArray("results").add("sent").add("failed");
+        header.putArray("groups").addObject().put("id", "g1").put("name", "Plant");
+        var flows = header.putArray("flows");
+        flows.addObject().put("id", "f1").put("name", "Temperature").put("groupId", "g1").put("outputId", "o1").put("fileFormat", "txt");
+        flows.addObject().put("id", "f2").put("name", "Pressure").put("groupId", "g1").put("outputId", "o2").put("fileFormat", "txt");
+        var outputs = header.putArray("outputs");
+        ObjectNode temps = outputs.addObject().put("id", "o1").put("name", "Temps").put("technology", "file");
+        temps.putObject("connectorConfig").put("fileName", "temps");
+        temps.putArray("secretFields");
+        ObjectNode press = outputs.addObject().put("id", "o2").put("name", "Press").put("technology", "file");
+        press.putObject("connectorConfig").put("fileName", "press");
+        press.putArray("secretFields");
+        header.putArray("variables");
+        Path recording = workingDir.resolve(name);
+        try (RecordingWriter writer = RecordingWriter.create(recording, header, codec, null)) {
+            long n = 1;
+            for (int i = 0; i < 6; i++) {
+                RecordedResult result = i < 4 ? RecordedResult.SENT : RecordedResult.FAILED;
+                writer.append(new RecordedMessage(n, 1_000 + n * 10, n, "g1", "f1", "o1", result,
+                    result == RecordedResult.FAILED ? "refused" : null, "t" + i, Map.of()));
+                n++;
+                if (i < 3) {
+                    writer.append(new RecordedMessage(n, 1_000 + n * 10, n, "g1", "f2", "o2", RecordedResult.SENT, null,
+                        "p" + i, Map.of()));
+                    n++;
+                }
+            }
+            writer.finish(2_000);
+        }
+        return recording;
+    }
+
+    @Test
+    public void seeShowsTheFlowsAndOutputsOfARecording() throws Exception {
+        twoFlows("two.gsrec");
+
+        shell.execute("see two.gsrec");
+
+        assertTrue(output(), output().contains("two.gsrec (recorded from plant)"));
+        assertTrue(output(), output().contains("9 messages over 00:00:00: 7 sent, 2 failed, dropped not recorded"));
+        assertTrue(output(), output().contains("\"Temperature\" (Plant) -> output \"Temps\", 6 messages"));
+        assertTrue(output(), output().contains("\"Pressure\" (Plant) -> output \"Press\", 3 messages"));
+        assertTrue(output(), output().contains("\"Temps\" (file): fileName=temps"));
+    }
+
+    @Test
+    public void flowsResultsAndSettingsChooseWhatIsSentAsInTheApp() throws Exception {
+        twoFlows("two.gsrec");
+
+        shell.execute("replay two.gsrec --speed max --flows temperature --send sent,failed --set Temps.fileName=copy");
+
+        assertTrue(output(), output().contains("Sends: sent,failed messages of temperature (6 a pass)"));
+        assertTrue(output(), output().contains("Output 'Temps': fileName = copy"));
+        eventually().until(() -> "finished".equals(manager.replayStatus().state()));
+        assertEquals(6, manager.replayStatus().sent());
+        Path written = onlyFile(replayFolder(outputs));
+        assertTrue(written.toString(), written.getFileName().toString().startsWith("copy"));
+        assertEquals(List.of("t0", "t1", "t2", "t3", "t4", "t5"), Files.readAllLines(written));
+
+        // Without options, as RERUN: every flow, only the messages the outputs accepted
+        shell.execute("replay two.gsrec --speed max");
+        eventually().until(() -> "finished".equals(manager.replayStatus().state()));
+        assertEquals(7, manager.replayStatus().sent());
+
+        shell.execute("replay two.gsrec --flows Wind");
+        assertTrue(output(), output().contains("The recording has no flow 'Wind'. Its flows: Temperature, Pressure"));
+    }
+
+    @Test
+    public void aReplayPausesAndResumes() throws Exception {
+        twoFlows("two.gsrec");
+        twoFlows("other.gsrec");
+        shell.execute("replay pause");
+        assertTrue(output(), output().contains("No replay is running"));
+
+        shell.execute("replay two.gsrec --rate 20 --repeat forever");
+        eventually().until(() -> "running".equals(manager.replayStatus().state()));
+        shell.execute("replay pause");
+        assertTrue(output(), output().contains("Replay paused"));
+        assertEquals("paused", manager.replayStatus().state());
+
+        // Another recording can be seen meanwhile, without closing the one being replayed
+        shell.execute("see other.gsrec");
+        assertTrue(output(), output().contains("other.gsrec (recorded from plant)"));
+        shell.execute("replay resume");
+        assertEquals("running", manager.replayStatus().state());
+        shell.execute("replay resume");
+        assertTrue(output(), output().contains("No replay is paused"));
+
+        shell.execute("replay stop");
+        assertFalse(manager.replayStatus().isActive());
+    }
+
     @Test
     public void errorsAndTheIdleStatus() {
         shell.execute("replay");

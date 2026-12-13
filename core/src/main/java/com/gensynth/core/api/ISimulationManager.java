@@ -6,6 +6,7 @@ import com.gensynth.core.model.ProjectReport;
 import com.gensynth.core.model.RecordingOptions;
 import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.TickSettings;
+import com.gensynth.core.recording.RecordingReport;
 import com.gensynth.core.recording.ReplayRequest;
 import com.gensynth.core.recording.ReplayStatus;
 
@@ -127,6 +128,16 @@ public interface ISimulationManager {
     OutputFolderInfo changeOutputFolder(Path folder);
 
     /**
+     * Reads what a recording holds (totals, flows and outputs) without sending anything. The
+     * recording stays open for the next {@link #startReplay}, unless a replay of another file is running.
+     *
+     * @param recording the {@code .gsrec} file
+     * @return what it holds
+     * @throws IllegalArgumentException if the file does not exist or is not a recording
+     */
+    RecordingReport inspectRecording(Path recording);
+
+    /**
      * Opens a recording and sends its messages again (RERUN), in the background, to the outputs
      * of the recording; File Output writes in a {@code REPLAY_FILES_<date>} folder. Simulations
      * may run at the same time; one replay runs at a time.
@@ -145,6 +156,22 @@ public interface ISimulationManager {
      * @return the replay running, or the last one
      */
     ReplayStatus replayStatus();
+
+    /**
+     * Pauses the replay running: it goes on from the next message on {@link #resumeReplay()}.
+     *
+     * @return the replay after the change
+     * @throws IllegalStateException if no replay is running
+     */
+    ReplayStatus pauseReplay();
+
+    /**
+     * Goes on with a paused replay.
+     *
+     * @return the replay after the change
+     * @throws IllegalStateException if no replay is paused
+     */
+    ReplayStatus resumeReplay();
 
     /**
      * Stops the replay running, if any, and closes its outputs.

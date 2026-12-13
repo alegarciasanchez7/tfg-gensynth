@@ -112,10 +112,13 @@ public class CliCompleter implements Completer {
                 addPaths(typed, candidates, projects::isValidProject);
                 addStoppedIds(candidates);
             }
-            case "see" -> addPaths(typed, candidates, projects::isValidProject);
+            case "see" -> addPaths(typed, candidates, entry -> projects.isValidProject(entry)
+                || RecordingFormat.hasExtension(String.valueOf(entry.getFileName())));
             case "replay" -> {
                 addPaths(typed, candidates, entry -> RecordingFormat.hasExtension(String.valueOf(entry.getFileName())));
                 candidates.add(new Candidate("stop", "stop", null, "stop the replay", null, null, true));
+                candidates.add(new Candidate("pause", "pause", null, "pause the replay", null, null, true));
+                candidates.add(new Candidate("resume", "resume", null, "go on with the replay", null, null, true));
             }
             case "edit" -> {
                 addPaths(typed, candidates, projects::isValidProject);
@@ -161,6 +164,12 @@ public class CliCompleter implements Completer {
         }
         if ("--repeat".equals(option)) {
             candidates.add(new Candidate("forever", "forever", null, "until replay stop", null, null, true));
+            return;
+        }
+        if ("--send".equals(option)) {
+            for (String results : List.of("sent", "sent,failed", "sent,failed,dropped", "failed", "failed,dropped")) {
+                candidates.add(new Candidate(results));
+            }
             return;
         }
         if (ReplayArgs.OPTIONS.contains(option)) {

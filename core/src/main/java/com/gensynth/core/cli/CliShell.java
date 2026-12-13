@@ -10,6 +10,8 @@ import com.gensynth.core.model.SimulationSnapshot;
 import com.gensynth.core.model.StartProblem;
 import com.gensynth.core.model.TickSettings;
 import com.gensynth.core.monitoring.ResourceUsage;
+import com.gensynth.core.recording.RecordedResult;
+import com.gensynth.core.recording.RecordingFormat;
 import com.gensynth.core.recording.ReplayRequest;
 import com.gensynth.core.recording.ReplaySpeed;
 import com.gensynth.core.recording.ReplayStatus;
@@ -45,6 +47,8 @@ public class CliShell {
     static final String EDIT_UNAVAILABLE = "edit is not available in the GenSynth CLI edition: "
         + "install the full GenSynth application to edit projects.";
 
+    /** Width of the commands in the help, before their description. */
+    private static final int HELP_COLUMN = 26;
     /** Commands of the help, with their description. */
     private static final String[][] HELP = {
         {"start <file.gsynth|id>", "Start a project file (quote paths with spaces), or again by its id"},
@@ -55,8 +59,11 @@ public class CliShell {
         {"  --rate <msg/s>", "A fixed number of messages per second instead"},
         {"  --from <n> --to <n>", "Only the messages from #n to #n of the recording"},
         {"  --repeat <n>|forever", "Send them n times, or until 'replay stop'"},
-        {"replay | replay stop", "Show the progress of the replay, or stop it"},
-        {"see <file.gsynth>", "Show what a project contains, without running it"},
+        {"  --send <list>", "Which recorded results to send: sent,failed,dropped (default sent)"},
+        {"  --flows <names>", "Only these flows, by name, separated by commas (default all)"},
+        {"  --set <output>.<setting>=<value>", "Change a setting of an output for this replay (repeatable)"},
+        {"replay [pause|resume|stop]", "Show the progress of the replay, or pause, resume or stop it"},
+        {"see <file.gsynth|file.gsrec>", "Show what a project or a recording contains, without running it"},
         {"edit <file.gsynth>|new", "Open a project, or a new one, in the desktop application"},
         {"stop <id> | stop all", "Stop a simulation, or every running one"},
         {"tick <id|all> [value]", "Show or change the tick: 500ms, 2s, 1m or fast"},
@@ -338,22 +345,43 @@ public class CliShell {
             printReplay(manager.replayStatus());
             return;
         }
-        if (args.size() == 1 && "stop".equalsIgnoreCase(args.get(0))) {
-            ReplayStatus stopped = manager.stopReplay();
-            printReplay(stopped);
-            return;
+        if (args.size() == 1) {
+            switch (args.get(0).toLowerCase(Locale.ROOT)) {
+                case "stop" -> {
+                    printReplay(manager.stopReplay());
+                    return;
+                }
+                case "pause" -> {
+                    printReplay(manager.pauseReplay());
+                    return;
+                }
+                case "resume" -> {
+                    printReplay(manager.resumeReplay());
+                    return;
+                }
+                default -> {
+                    // A recording
+                }
+            }
         }
         ReplayArgs parsed = ReplayArgs.parse(args, workingDir, userHome);
-        ReplayRequest request = parsed.request();
-        Map<String, Map<String, Object>> outputs = new HashMap<>();
+        ReplayRequest request = parsed.resolve(manager.inspectRecording(parsed.file()), manager.connectors());
+        Map<String, Map<String, Object>> outputs = new HashMap<>(request.outputs());
         while (true) {
             try {
                 ReplayStatus started = manager.startReplay(parsed.file(), request);
                 out.println(theme.paint("Replay started", CliTheme.SUCCESS) + String.format(" '%s': messages #%d to #%d, %s%s",
                     parsed.file().getFileName(), started.fromN(), started.toN(), speedText(request.speed()),
                     passesText(started.passes())));
+                out.println("    Sends: " + String.join(",", request.results().stream().sorted()
+                    .map(RecordedResult::wireValue).toList()) + " messages of "
+                    + (parsed.flows().isEmpty() ? "every flow" : String.join(", ", parsed.flows()))
+                    + String.format(" (%d a pass)", started.perPass()));
+                for (ReplayArgs.Setting setting : parsed.settings()) {
+                    out.println("    Output '" + setting.output() + "': " + setting.field() + " = " + setting.value());
+                }
                 out.println("    Output folder: " + started.outputDir());
-                out.println("    Type 'replay' to see the progress, 'replay stop' to stop it.");
+                out.println("    Type 'replay' to see the progress, 'replay pause' or 'replay stop' to pause or stop it.");
                 return;
             } catch (IReplayEngine.MissingPasswordException e) {
                 String password = in.readSecret("Password of output '" + e.outputName() + "' (" + e.field() + "): ");
@@ -406,9 +434,14 @@ public class CliShell {
 
     private void see(List<String> args) {
         if (args.size() != 1) {
-            throw new IllegalArgumentException("Usage: see <file.gsynth>");
+            throw new IllegalArgumentException("Usage: see <file.gsynth|file.gsrec>");
         }
-        ProjectReport report = manager.inspect(resolvePath(args.get(0), workingDir, userHome));
+        Path file = resolvePath(args.get(0), workingDir, userHome);
+        if (RecordingFormat.hasExtension(String.valueOf(file.getFileName()))) {
+            RecordingSummaryLines.lines(manager.inspectRecording(file), manager.connectors()).forEach(line -> out.println(theme.paint(line)));
+            return;
+        }
+        ProjectReport report = manager.inspect(file);
         ProjectSummary.lines(report).forEach(line -> out.println(theme.paint(line)));
         if (report.problems().isEmpty()) {
             out.println(theme.paint("No problems found: it can start.", CliTheme.SUCCESS));
@@ -679,7 +712,13 @@ public class CliShell {
             if (desktop == null && EDIT.equals(commandName(command))) {
                 continue;
             }
-            out.println("  " + theme.paint(String.format("%-26s", command[0]), CliTheme.PRIMARY) + command[1]);
+            if (command[0].length() < HELP_COLUMN) {
+                out.println("  " + theme.paint(String.format("%-" + HELP_COLUMN + "s", command[0]), CliTheme.PRIMARY) + command[1]);
+            } else {
+                // Too long for the column: the description goes on the next line, under the others
+                out.println("  " + theme.paint(command[0], CliTheme.PRIMARY));
+                out.println("  " + " ".repeat(HELP_COLUMN) + command[1]);
+            }
         }
         out.println("Press Tab to complete commands, ids and paths.");
     }
