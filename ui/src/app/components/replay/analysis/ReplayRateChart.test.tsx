@@ -18,6 +18,12 @@ describe('ReplayRateChart', () => {
     expect(container.querySelectorAll('.recharts-line')).toHaveLength(3);
   });
 
+  it('marks the only point of a recording shorter than one interval', () => {
+    const analysis = replayAnalysis({ rate: { startMs: 0, binMs: 1000, flows: [{ flowId: 'f1', counts: [7] }], failed: [1] } });
+    const { container } = render(<ReplayRateChart analysis={analysis} flowNames={flowNames} colors={colors} />);
+    expect(container.querySelectorAll('.recharts-line-dot').length).toBeGreaterThan(0);
+  });
+
   it('leaves out the failed line and the legend when one flow sent everything', () => {
     const analysis = replayAnalysis({
       failed: 0,

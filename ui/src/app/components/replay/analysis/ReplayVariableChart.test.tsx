@@ -22,6 +22,13 @@ describe('ReplayVariableChart', () => {
     expect(container.querySelector('.recharts-line')).not.toBeNull();
   });
 
+  it('joins the averages over the intervals without values', () => {
+    // Values in the first and the third interval only: two lone points without the join
+    const { container } = render(<ReplayVariableChart analysis={replayAnalysis()} flowNames={flowNames} colors={colors} />);
+    const line = container.querySelector('.recharts-line-curve');
+    expect(line?.getAttribute('d')).toMatch(/^M[^M]+L[^M]+$/);
+  });
+
   it('picks another variable of another flow', () => {
     const base = replayAnalysis();
     const speed = { ...base.numbers[0], name: 'speed', flowId: 'f2', min: 0, avg: 30, max: 90 };

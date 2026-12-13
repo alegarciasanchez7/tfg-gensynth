@@ -76,8 +76,10 @@ export function ReplayVariableChart({ analysis, flowNames, colors }: Readonly<Re
             <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} tickFormatter={axisClock} tick={AXIS_TICK} stroke={AXIS_STROKE} minTickGap={40} />
             <YAxis tick={AXIS_TICK} stroke={AXIS_STROKE} width={52} tickFormatter={formatNumber} domain={['auto', 'auto']} />
             <Tooltip content={tooltip} cursor={{ stroke: AXIS_STROKE }} />
-            <Area dataKey="range" fill={color} fillOpacity={0.15} stroke="none" isAnimationActive={false} />
-            <Line dataKey="avg" stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
+            {/* Joined over the intervals without values: a flow sending less often than the
+                intervals would otherwise draw lone points, which a line without dots hides */}
+            <Area dataKey="range" fill={color} fillOpacity={0.15} stroke="none" connectNulls isAnimationActive={false} />
+            <Line dataKey="avg" stroke={color} strokeWidth={2} dot={rows.length === 1} connectNulls isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

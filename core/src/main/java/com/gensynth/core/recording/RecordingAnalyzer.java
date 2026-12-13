@@ -27,6 +27,11 @@ public final class RecordingAnalyzer {
 
     /** Most intervals of the charts over time. */
     public static final int TIME_BINS = 200;
+    /**
+     * Shortest interval of the charts over time: they count messages per second, and shorter
+     * intervals than the tick hold one tick or none, so a steady rate would zigzag.
+     */
+    public static final long MIN_BIN_MS = 1_000L;
     /** Intervals of each histogram. */
     public static final int HISTOGRAM_BINS = 20;
     /** Values of a number variable kept for its histogram: over it, an even sample. */
@@ -73,7 +78,7 @@ public final class RecordingAnalyzer {
                 new ReplayAnalysis.Rate(0, 1, List.of(), List.of()), List.of(), List.of(), List.of());
         }
         long span = endMs - startMs;
-        long binMs = Math.max(1, (span + TIME_BINS) / TIME_BINS);
+        long binMs = Math.max(MIN_BIN_MS, (span + TIME_BINS) / TIME_BINS);
         int bins = (int) Math.min(TIME_BINS, span / binMs + 1);
 
         Pass pass = new Pass(startMs, binMs, bins, perFlow, dateVariables(index.header()));
@@ -175,8 +180,12 @@ public final class RecordingAnalyzer {
             List<ReplayAnalysis.FlowCounts> flows = new ArrayList<>();
             flowBins.forEach((flow, counts) -> flows.add(new ReplayAnalysis.FlowCounts(flow, boxed(counts))));
             ReplayAnalysis.Rate rate = new ReplayAnalysis.Rate(startMs, binMs, flows, boxed(failedBins));
+            double average = seconds > 0 ? messages / seconds : 0;
+            // The average divides by the time from the first message to the last, a little
+            // shorter than the whole intervals: the busiest one is never shown below it
+            double peak = Math.max(average, busiest * 1000.0 / binMs);
             return new ReplayAnalysis(fromN, toN, messages, sent, failed, dropped, startMs, span,
-                seconds > 0 ? messages / seconds : 0, busiest * 1000.0 / binMs, failedByOutput,
+                average, peak, failedByOutput,
                 rate, numbers.values().stream().map(NumberAcc::series).toList(),
                 categories.values().stream().filter(c -> !c.tooMany).map(CategoryAcc::series).toList(),
                 points.values().stream().map(PointAcc::series).toList());

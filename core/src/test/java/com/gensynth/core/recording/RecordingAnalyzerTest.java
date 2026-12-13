@@ -117,6 +117,21 @@ public class RecordingAnalyzerTest {
     }
 
     @Test
+    public void countsShortRecordingsPerSecondSoASteadyRateStaysSteady() throws IOException {
+        service.open(hundredMessages());
+
+        // 100 messages over 9.9 s: one interval a second, ten messages in each but the last
+        ReplayAnalysis.Rate rate = service.analysis(1, Long.MAX_VALUE, Set.of()).rate();
+        assertEquals(RecordingAnalyzer.MIN_BIN_MS, rate.binMs());
+        List<Long> perSecond = rate.flows().stream()
+            .map(ReplayAnalysis.FlowCounts::counts)
+            .reduce((a, b) -> java.util.stream.IntStream.range(0, a.size()).mapToObj(i -> a.get(i) + b.get(i)).toList())
+            .orElseThrow();
+        assertEquals(10, perSecond.size());
+        assertEquals(List.of(10L, 10L, 10L, 10L, 10L, 10L, 10L, 10L, 10L, 10L), perSecond);
+    }
+
+    @Test
     public void summarisesEachKindOfVariable() throws IOException {
         service.open(hundredMessages());
 

@@ -21,6 +21,8 @@ export function ReplayRateChart({ analysis, flowNames, colors }: Readonly<Replay
     ...(showFailed ? [{ label: 'failed', color: FAILED_COLOR, dashed: true }] : []),
   ];
   const seconds = analysis.rate.binMs / 1000;
+  // A recording shorter than one interval has one point, which a line alone does not draw
+  const dot = rows.length === 1;
 
   const tooltip = (props: ChartTipProps<RateRow>) => {
     const row = tipRow(props);
@@ -49,10 +51,10 @@ export function ReplayRateChart({ analysis, flowNames, colors }: Readonly<Replay
             <YAxis tick={AXIS_TICK} stroke={AXIS_STROKE} width={44} tickFormatter={formatNumber} allowDecimals />
             <Tooltip content={tooltip} cursor={{ stroke: AXIS_STROKE }} />
             {flows.map((flow, i) => (
-              <Line key={flow.flowId} dataKey={`s${i}`} stroke={colors[flow.flowId]} strokeWidth={2} dot={false} isAnimationActive={false} />
+              <Line key={flow.flowId} dataKey={`s${i}`} stroke={colors[flow.flowId]} strokeWidth={2} dot={dot} isAnimationActive={false} />
             ))}
             {showFailed && (
-              <Line dataKey="failed" stroke={FAILED_COLOR} strokeWidth={2} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+              <Line dataKey="failed" stroke={FAILED_COLOR} strokeWidth={2} strokeDasharray="4 3" dot={dot} isAnimationActive={false} />
             )}
           </LineChart>
         </ResponsiveContainer>
