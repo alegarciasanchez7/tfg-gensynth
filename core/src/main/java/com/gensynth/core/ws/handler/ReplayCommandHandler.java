@@ -115,6 +115,7 @@ public class ReplayCommandHandler implements CommandHandler {
         UiBridgeWebSocketServer server = ctx.getServer();
         try {
             ctx.getReplayEngine().stop();
+            ctx.getReplayEngine().reset();
             RecordingIndex index = service().open(file);
             Map<String, Object> payload = Collections.unmodifiableMap(openedPayload(index));
             opened = payload;
@@ -149,6 +150,7 @@ public class ReplayCommandHandler implements CommandHandler {
      */
     public void closeRecording() {
         ctx.getReplayEngine().stop();
+        ctx.getReplayEngine().reset();
         boolean wasOpen = service().isOpen();
         service().close();
         opened = null;

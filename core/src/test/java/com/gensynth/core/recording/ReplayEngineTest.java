@@ -187,6 +187,26 @@ public class ReplayEngineTest {
     }
 
     @Test
+    public void resetForgetsAnEndedReplay() throws Exception {
+        openRecording();
+        useClock(new FakeClock());
+        engine.start(index, all(ReplaySpeed.max(), 1), "replay-out");
+        awaitEnd();
+        changes.clear();
+
+        engine.reset();
+        ReplayStatus idle = engine.status();
+        assertEquals("idle", idle.state());
+        assertEquals(0, idle.sent());
+        assertNull(idle.outputDir());
+        assertEquals(List.of("idle"), changes.stream().map(ReplayStatus::state).toList());
+
+        // Already idle: nothing to tell
+        engine.reset();
+        assertEquals(1, changes.size());
+    }
+
+    @Test
     public void theOriginalPaceKeepsTheGapsDividedByTheFactor() throws Exception {
         openRecording();
         useClock(new FakeClock());

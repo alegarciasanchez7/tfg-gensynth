@@ -39,6 +39,12 @@ public interface IReplayEngine {
     ReplayStatus status();
 
     /**
+     * Forgets the last replay once it has ended, so the next recording opened starts idle and
+     * does not show the progress or the error of another one. Does nothing while one runs.
+     */
+    void reset();
+
+    /**
      * An output whose password was not saved in the recording, and not given to the replay.
      */
     class MissingPasswordException extends IllegalArgumentException {

@@ -182,6 +182,22 @@ public final class ReplayEngine implements IReplayEngine {
     }
 
     @Override
+    public void reset() {
+        synchronized (lock) {
+            if (status.isActive() || status == ReplayStatus.IDLE) {
+                return;
+            }
+            status = ReplayStatus.IDLE;
+            sent.set(0);
+            failed.set(0);
+            currentN.set(0);
+            pass.set(0);
+            lastError.set(null);
+        }
+        onChange.accept(status());
+    }
+
+    @Override
     public ReplayStatus status() {
         synchronized (lock) {
             long now = clock.nanoTime();
