@@ -81,6 +81,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     private static final Set<String> SUPPORTED_COMMANDS = Set.of(
         "START_SYSTEM",
         "STOP_SYSTEM",
+        "PAUSE_SYSTEM",
+        "RESUME_SYSTEM",
         "START_GROUP",
         "STOP_GROUP",
         "CREATE_GROUP",
@@ -138,7 +140,7 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
     );
 
     /** Commands refused while a recording is open: the replay mode owns the outputs. */
-    private static final Set<String> REFUSED_IN_REPLAY = Set.of("START_SYSTEM", "START_GROUP");
+    private static final Set<String> REFUSED_IN_REPLAY = Set.of("START_SYSTEM", "RESUME_SYSTEM", "START_GROUP");
 
     /** Folder of the uncompressed copies of the recordings open in replay mode, in the state folder. */
     public static final String REPLAY_CACHE_FOLDER = "replay-cache";
@@ -806,6 +808,8 @@ public class UiBridgeWebSocketServer extends WebSocketServer {
             case "GET_LATEST_CONNECTOR" -> systemCommandHandler.handleGetLatestConnector(conn, payload, commandId);
             case "START_SYSTEM" -> systemCommandHandler.handleStartSystem(conn, commandId);
             case "STOP_SYSTEM" -> systemCommandHandler.handleStopSystem(conn, commandId);
+            case "PAUSE_SYSTEM" -> systemCommandHandler.handlePauseSystem(conn, commandId);
+            case "RESUME_SYSTEM" -> systemCommandHandler.handleResumeSystem(conn, commandId);
             case "UI_LOG" -> systemCommandHandler.handleUiLog(conn, payload, commandId);
             case "VALIDATE_PLUGIN" -> pluginCommandHandler.handleValidatePlugin(conn, payload, commandId);
             case "INSTALL_PLUGIN" -> pluginCommandHandler.handleInstallPlugin(conn, payload, commandId);

@@ -90,6 +90,43 @@ public class TickClockImplTest {
     }
 
     @Test
+    public void pauseFreezesCounterAndStartContinuesIt() throws Exception {
+        List<Long> ticks = new CopyOnWriteArrayList<>();
+        clock = new TickClockImpl(n -> ticks.add(n), FIVE_MS);
+        clock.start();
+        awaitTrue("expected ticks", () -> clock.getTickCount() >= 3);
+
+        clock.pause();
+        assertFalse(clock.isRunning());
+        awaitSettled(clock::getTickCount, Duration.ofMillis(50));
+        long pausedAt = clock.getTickCount();
+        assertEquals(0.0, clock.sampleTicksPerSecond(), 0.0);
+
+        ticks.clear();
+        clock.start();
+        awaitTrue("expected ticks after resuming", () -> !ticks.isEmpty());
+        assertEquals("the count goes on after a pause", pausedAt + 1, (long) ticks.get(0));
+    }
+
+    @Test
+    public void stopAfterPauseResetsCounter() throws Exception {
+        List<Long> ticks = new CopyOnWriteArrayList<>();
+        clock = new TickClockImpl(n -> ticks.add(n), FIVE_MS);
+        clock.pause();
+        assertFalse("pausing a stopped clock does not start it", clock.isRunning());
+        clock.start();
+        awaitTrue("expected ticks", () -> clock.getTickCount() >= 3);
+        clock.pause();
+        clock.stop();
+        awaitSettled(clock::getTickCount, Duration.ofMillis(50));
+
+        ticks.clear();
+        clock.start();
+        awaitTrue("expected ticks after restart", () -> !ticks.isEmpty());
+        assertEquals(1L, (long) ticks.get(0));
+    }
+
+    @Test
     public void applySettingsReschedulesLiveAndKeepsCounting() throws Exception {
         clock = new TickClockImpl(n -> true, FIVE_MS);
         clock.start();

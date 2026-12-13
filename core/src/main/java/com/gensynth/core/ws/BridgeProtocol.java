@@ -28,6 +28,8 @@ public final class BridgeProtocol {
     // ── Values and messages ─────────────────────────────────────────
     /** Status of a running group or flow. */
     public static final String RUNNING = "running";
+    /** Status of a paused group, and of the simulation while every active group is paused. */
+    public static final String PAUSED = "paused";
     /** Prefix of the NOT_FOUND message of a group, followed by its id. */
     public static final String GROUP_NOT_FOUND = "Group not found: ";
 

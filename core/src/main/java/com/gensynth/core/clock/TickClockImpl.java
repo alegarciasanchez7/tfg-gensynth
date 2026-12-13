@@ -44,6 +44,8 @@ public class TickClockImpl implements ITickClock {
     /** Incremented on every stop/reschedule so a stale as-fast-as-possible loop exits. */
     private final AtomicLong generation = new AtomicLong();
     private Future<?> task;
+    /** True after {@link #pause()}: the next start continues the tick counter. */
+    private boolean paused;
     private long lastSampleTicks;
     private long lastSampleNanos;
 
@@ -78,8 +80,11 @@ public class TickClockImpl implements ITickClock {
             if (task != null) {
                 return;
             }
-            tickCount.set(0);
-            lastSampleTicks = 0;
+            if (!paused) {
+                tickCount.set(0);
+            }
+            paused = false;
+            lastSampleTicks = tickCount.get();
             lastSampleNanos = System.nanoTime();
             schedule(0);
         }
@@ -89,6 +94,17 @@ public class TickClockImpl implements ITickClock {
     public void stop() {
         synchronized (lock) {
             cancelTask();
+            paused = false;
+        }
+    }
+
+    @Override
+    public void pause() {
+        synchronized (lock) {
+            if (task != null) {
+                cancelTask();
+                paused = true;
+            }
         }
     }
 
@@ -167,7 +183,7 @@ public class TickClockImpl implements ITickClock {
             if (tickOnce()) {
                 backoff = MIN_IDLE_BACKOFF_NANOS;
             } else {
-                pause(backoff);
+                backOff(backoff);
                 backoff = Math.min(MAX_IDLE_BACKOFF_NANOS, backoff * 2);
             }
         }
@@ -179,7 +195,7 @@ public class TickClockImpl implements ITickClock {
      * ~15 ms) however short the requested pause, which would make the adaptive back-off useless.
      * Only the maximum back-off, reached while everything stays idle, parks the thread.
      */
-    private static void pause(long nanos) {
+    private static void backOff(long nanos) {
         if (nanos >= MAX_IDLE_BACKOFF_NANOS) {
             LockSupport.parkNanos(nanos);
             return;

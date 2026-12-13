@@ -10,7 +10,7 @@ public interface ITickClock {
 
     /**
      * Starts ticking. Idempotent; the tick counter is reset when the clock goes from
-     * stopped to running.
+     * stopped to running, and kept when it goes from paused to running.
      */
     void start();
 
@@ -18,6 +18,12 @@ public interface ITickClock {
      * Stops ticking. Idempotent and non-blocking: it does not wait for a tick in progress.
      */
     void stop();
+
+    /**
+     * Stops ticking but keeps the tick counter, so the next {@link #start()} continues it.
+     * Does nothing while the clock is stopped; non-blocking like {@link #stop()}.
+     */
+    void pause();
 
     /**
      * @return true while the clock is ticking

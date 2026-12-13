@@ -28,16 +28,19 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import static com.gensynth.core.ws.BridgeProtocol.COMMAND_ID;
+import static com.gensynth.core.ws.BridgeProtocol.PAUSED;
 import static com.gensynth.core.ws.BridgeProtocol.RUNNING;
 import static com.gensynth.core.ws.BridgeProtocol.STATUS;
 
 /**
- * Handles system operation commands (START_SYSTEM, STOP_SYSTEM, SUBSCRIBE_METRICS, UNSUBSCRIBE_METRICS,
+ * Handles system operation commands (START_SYSTEM, STOP_SYSTEM, PAUSE_SYSTEM, RESUME_SYSTEM, SUBSCRIBE_METRICS, UNSUBSCRIBE_METRICS,
  * GET_CONNECTOR_CATALOG, GET_LATEST_CONNECTOR, UI_LOG) and schedules metrics emission.
  */
 public class SystemCommandHandler implements CommandHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(SystemCommandHandler.class);
+    /** Error code of PAUSE_SYSTEM and RESUME_SYSTEM while the simulation is stopped. */
+    private static final String SIMULATION_NOT_RUNNING = "SIMULATION_NOT_RUNNING";
 
     private final BridgeContext ctx;
 
@@ -63,6 +66,11 @@ public class SystemCommandHandler implements CommandHandler {
      */
     public void handleStartSystem(WebSocket conn, String commandId) {
         UiBridgeWebSocketServer server = ctx.getServer();
+        if (isSystemPaused()) {
+            // Starting a paused simulation resumes it: a new start would open new output files
+            handleResumeSystem(conn, commandId);
+            return;
+        }
         try {
             startSystemInternal(ctx::startOutputSession);
         } catch (IllegalStateException ex) {
@@ -90,6 +98,108 @@ public class SystemCommandHandler implements CommandHandler {
         broadcastSystemStatus();
         broadcastFlowsMetrics();
         server.sendLog(conn, "info", "SYSTEM", "System stopped");
+    }
+
+    /**
+     * Handles the PAUSE_SYSTEM command: see {@link #pauseSystemInternal()}. Pausing a paused
+     * simulation does nothing; pausing a stopped one is refused.
+     *
+     * @param conn the WebSocket connection
+     * @param commandId the command identifier
+     */
+    public void handlePauseSystem(WebSocket conn, String commandId) {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        if (!pauseSystemInternal()) {
+            server.sendError(conn, commandId, SIMULATION_NOT_RUNNING, "The simulation is not running", Map.of());
+            return;
+        }
+        server.sendAck(conn, commandId, "system_paused");
+        broadcastSystemStatus();
+        broadcastGroupsUpdate();
+        broadcastFlowsMetrics();
+        server.sendLog(conn, "info", "SYSTEM", "System paused");
+    }
+
+    /**
+     * Handles the RESUME_SYSTEM command: see {@link #resumeSystemInternal()}. Resuming a running
+     * simulation does nothing; resuming a stopped one is refused.
+     *
+     * @param conn the WebSocket connection
+     * @param commandId the command identifier
+     */
+    public void handleResumeSystem(WebSocket conn, String commandId) {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        if (!resumeSystemInternal()) {
+            server.sendError(conn, commandId, SIMULATION_NOT_RUNNING, "The simulation is not running", Map.of());
+            return;
+        }
+        server.sendAck(conn, commandId, "system_resumed");
+        broadcastSystemStatus();
+        broadcastGroupsUpdate();
+        broadcastFlowsMetrics();
+        server.sendLog(conn, "info", "SYSTEM", "System resumed");
+    }
+
+    /**
+     * Pauses the simulation: every running group stops sending and the tick clock stops, keeping
+     * its tick count. Connectors, output files, counters and the recording stay open, so
+     * {@link #resumeSystemInternal()} carries on the same run.
+     *
+     * @return false when the simulation is not running (nothing is paused)
+     */
+    public boolean pauseSystemInternal() {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        synchronized (ctx.getStateLock()) {
+            if (!ctx.isSystemRunning()) {
+                return false;
+            }
+            for (GroupRuntime group : ctx.getGroupsById().values()) {
+                if (RUNNING.equals(group.status)) {
+                    server.flowCommandHandler.pauseGroupInternal(group);
+                }
+            }
+            ctx.getTickClock().pause();
+            return true;
+        }
+    }
+
+    /**
+     * Resumes a paused simulation: the paused groups send again and the tick clock continues
+     * its count.
+     *
+     * @return false when the simulation is not running (nothing is resumed)
+     */
+    public boolean resumeSystemInternal() {
+        UiBridgeWebSocketServer server = ctx.getServer();
+        synchronized (ctx.getStateLock()) {
+            if (!ctx.isSystemRunning()) {
+                return false;
+            }
+            for (GroupRuntime group : ctx.getGroupsById().values()) {
+                server.flowCommandHandler.resumeGroupInternal(group);
+            }
+            ctx.getTickClock().start();
+            return true;
+        }
+    }
+
+    /**
+     * @return true while the simulation runs but none of its groups does and one is paused
+     */
+    public boolean isSystemPaused() {
+        synchronized (ctx.getStateLock()) {
+            if (!ctx.isSystemRunning()) {
+                return false;
+            }
+            boolean anyPaused = false;
+            for (GroupRuntime group : ctx.getGroupsById().values()) {
+                if (RUNNING.equals(group.status)) {
+                    return false;
+                }
+                anyPaused |= PAUSED.equals(group.status);
+            }
+            return anyPaused;
+        }
     }
 
     /**
@@ -474,7 +584,11 @@ public class SystemCommandHandler implements CommandHandler {
         if (commandId != null) {
             payload.put(COMMAND_ID, commandId);
         }
-        payload.put(STATUS, ctx.isSystemRunning() ? RUNNING : "stopped");
+        String status = ctx.isSystemRunning() ? RUNNING : "stopped";
+        if (isSystemPaused()) {
+            status = PAUSED;
+        }
+        payload.put(STATUS, status);
         long uptime = ctx.isSystemRunning() ? Math.max(0, (System.currentTimeMillis() - ctx.getSystemStartedAt()) / 1000) : 0;
         payload.put("uptime", uptime);
         payload.put("totalMessages", ctx.getTotalMessages().get());

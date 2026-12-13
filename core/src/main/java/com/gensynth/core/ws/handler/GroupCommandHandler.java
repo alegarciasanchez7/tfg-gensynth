@@ -125,7 +125,7 @@ public class GroupCommandHandler implements CommandHandler {
 
             flowHandler.stopGroupInternal(group);
             server.persistState();
-            ctx.setSystemRunning(flowHandler.hasAnyRunningGroup());
+            ctx.setSystemRunning(flowHandler.hasAnyActiveGroup());
         }
 
         server.sendAck(conn, commandId, "group_deleted");
@@ -437,7 +437,7 @@ public class GroupCommandHandler implements CommandHandler {
 
         synchronized (ctx.getStateLock()) {
             flowHandler.stopGroupInternal(group);
-            ctx.setSystemRunning(flowHandler.hasAnyRunningGroup());
+            ctx.setSystemRunning(flowHandler.hasAnyActiveGroup());
         }
 
         server.sendAck(conn, commandId, "group_stopped");

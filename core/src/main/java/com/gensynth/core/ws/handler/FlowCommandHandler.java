@@ -42,6 +42,7 @@ import static com.gensynth.core.ws.BridgeProtocol.GROUP_ID;
 import static com.gensynth.core.ws.BridgeProtocol.GROUP_NOT_FOUND;
 import static com.gensynth.core.ws.BridgeProtocol.INVALID_PAYLOAD;
 import static com.gensynth.core.ws.BridgeProtocol.NOT_FOUND;
+import static com.gensynth.core.ws.BridgeProtocol.PAUSED;
 import static com.gensynth.core.ws.BridgeProtocol.RUNNING;
 import static com.gensynth.core.ws.BridgeProtocol.SOURCE_FLOWS;
 
@@ -476,7 +477,7 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         if (RUNNING.equals(group.status)) {
             return;
         }
-        boolean resuming = "paused".equals(group.status);
+        boolean resuming = PAUSED.equals(group.status);
 
         // Every flow sends through an output: one still without (built before outputs existed) gets its own
         if (group.flows.stream().anyMatch(flow -> flow.outputId == null)
@@ -971,7 +972,28 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         for (FlowRuntime flow : group.flows) {
             flow.throughput = 0;
         }
-        group.status = "paused";
+        group.status = PAUSED;
+    }
+
+    /**
+     * Resumes a group paused by PAUSE_SYSTEM where it left off: its connectors stay open (so a
+     * File Output keeps writing the same file), its counters, first tick and start delay are
+     * kept, and only its dispatcher is created again. A flow unlocked while paused gets its
+     * connector now. Does nothing to a group that is not paused.
+     *
+     * @param group the group to resume
+     */
+    public void resumeGroupInternal(GroupRuntime group) {
+        if (!PAUSED.equals(group.status)) {
+            return;
+        }
+        for (FlowRuntime flow : group.flows) {
+            if (flow.enabled && !ctx.getConnectorByFlowId().containsKey(flow.id)) {
+                openFlowSession(group, flow);
+            }
+        }
+        group.setDispatcher(createDispatcher(group));
+        group.status = RUNNING;
     }
 
     /**
@@ -1173,9 +1195,12 @@ public class FlowCommandHandler implements CommandHandler, ITickListener {
         return ctx.getObjectMapper().convertValue(connectorConfigNode, MAP_TYPE);
     }
 
-    public boolean hasAnyRunningGroup() {
+    /**
+     * @return true while a group runs or is paused: the simulation (and its recording) goes on
+     */
+    public boolean hasAnyActiveGroup() {
         for (GroupRuntime group : ctx.getGroupsById().values()) {
-            if (RUNNING.equals(group.status)) {
+            if (RUNNING.equals(group.status) || PAUSED.equals(group.status)) {
                 return true;
             }
         }
