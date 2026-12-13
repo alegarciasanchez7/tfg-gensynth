@@ -58,6 +58,16 @@ public class ReplayArgsTest {
     }
 
     @Test
+    public void withoutSendARecordingOfNoSentMessagesSendsWhatItHolds() {
+        RecordingReport onlyFailed = new RecordingReport(Path.of("f.gsrec"), "p", 2, 0, 2, 0, List.of("failed"), 10, true,
+            List.of(new RecordingReport.Flow("f1", "Bus-12", "Buses", "o1", 2)), List.of());
+
+        // As RERUN in the app: the sent messages when recorded, otherwise every result recorded
+        assertEquals(Set.of(RecordedResult.FAILED), parse("f.gsrec").resolve(onlyFailed, List.of()).results());
+        assertEquals(Set.of(RecordedResult.SENT), parse("f.gsrec", "--send", "sent").resolve(onlyFailed, List.of()).results());
+    }
+
+    @Test
     public void flowsAndSettingsAreFoundInTheRecording() {
         RecordingReport report = new RecordingReport(Path.of("r.gsrec"), "p", 3, 3, 0, 0, List.of("sent"), 10, true,
             List.of(new RecordingReport.Flow("f1", "Bus-12", "Buses", "o1", 2),

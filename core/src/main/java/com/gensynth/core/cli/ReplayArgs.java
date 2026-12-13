@@ -24,15 +24,17 @@ import java.util.Set;
  * The arguments of {@code replay <file.gsrec>}, the same choices as RERUN in the app: the speed
  * ({@code --speed} times the original pace or {@code max}, or {@code --rate} messages per second),
  * the range ({@code --from}, {@code --to}), the passes ({@code --repeat N|forever}), the results
- * to send ({@code --send}, only {@code sent} by default), the flows ({@code --flows}, all by
+ * to send ({@code --send}; by default {@code sent}, or every result recorded when the sent
+ * messages were not), the flows ({@code --flows}, all by
  * default) and the settings of the outputs ({@code --set <output>.<setting>=<value>}).
  *
  * @param file     the recording
  * @param request  what to send and how, with every flow and the recorded settings
  * @param flows    names (or ids) of the flows to send; empty = all
  * @param settings settings of the outputs to change for this replay
+ * @param send     true when {@code --send} chose the results; otherwise they follow the recording
  */
-record ReplayArgs(Path file, ReplayRequest request, List<String> flows, List<Setting> settings) {
+record ReplayArgs(Path file, ReplayRequest request, List<String> flows, List<Setting> settings, boolean send) {
 
     static final String USAGE = "Usage: replay <file.gsrec> [--speed <times>|max | --rate <msg/s>] "
         + "[--from <n>] [--to <n>] [--repeat <n>|forever] [--send sent,failed,dropped] [--flows <names>] "
@@ -80,6 +82,7 @@ record ReplayArgs(Path file, ReplayRequest request, List<String> flows, List<Set
         Set<RecordedResult> results = EnumSet.of(RecordedResult.SENT);
         List<String> flows = new ArrayList<>();
         List<Setting> settings = new ArrayList<>();
+        boolean send = false;
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i).toLowerCase(Locale.ROOT);
             if (!arg.startsWith("--")) {
@@ -113,6 +116,7 @@ record ReplayArgs(Path file, ReplayRequest request, List<String> flows, List<Set
                 }
                 case SEND -> {
                     results = results(value);
+                    send = true;
                 }
                 case FLOWS -> {
                     flows = names(raw);
@@ -131,7 +135,7 @@ record ReplayArgs(Path file, ReplayRequest request, List<String> flows, List<Set
         }
         ReplayRequest request = new ReplayRequest(from, to, null, results,
             speed == null ? ReplaySpeed.pace(1.0) : speed, passes, Map.of());
-        return new ReplayArgs(CliShell.resolvePath(target, workingDir, userHome), request, flows, settings);
+        return new ReplayArgs(CliShell.resolvePath(target, workingDir, userHome), request, flows, settings, send);
     }
 
     /**
@@ -175,8 +179,21 @@ record ReplayArgs(Path file, ReplayRequest request, List<String> flows, List<Set
             outputs.computeIfAbsent(output.id(), id -> new LinkedHashMap<>())
                 .put(field, typed(setting, definition, output.settings().get(field)));
         }
-        return new ReplayRequest(request.fromN(), request.toN(), flowIds, request.results(), request.speed(),
+        return new ReplayRequest(request.fromN(), request.toN(), flowIds, results(report), request.speed(),
             request.passes(), outputs);
+    }
+
+    /**
+     * As RERUN in the app: without {@code --send}, the sent messages, or every result recorded
+     * when the sent ones were not (a recording of the failed messages alone sends them).
+     */
+    private Set<RecordedResult> results(RecordingReport report) {
+        if (send || report.recorded().contains(RecordedResult.SENT.wireValue())) {
+            return request.results();
+        }
+        Set<RecordedResult> recorded = EnumSet.noneOf(RecordedResult.class);
+        report.recorded().forEach(name -> recorded.add(RecordedResult.fromWire(name)));
+        return recorded;
     }
 
     /**

@@ -59,7 +59,7 @@ public class CliShell {
         {"  --rate <msg/s>", "A fixed number of messages per second instead"},
         {"  --from <n> --to <n>", "Only the messages from #n to #n of the recording"},
         {"  --repeat <n>|forever", "Send them n times, or until 'replay stop'"},
-        {"  --send <list>", "Which recorded results to send: sent,failed,dropped (default sent)"},
+        {"  --send <list>", "Which recorded results to send: sent,failed,dropped (default sent, or what was recorded)"},
         {"  --flows <names>", "Only these flows, by name, separated by commas (default all)"},
         {"  --set <output>.<setting>=<value>", "Change a setting of an output for this replay (repeatable)"},
         {"replay [pause|resume|stop]", "Show the progress of the replay, or pause, resume or stop it"},
