@@ -47,11 +47,15 @@ This guide covers GenSynth **0.6.0**. For a quick overview, see the [README](REA
      [changing the coordinate system](#changing-the-coordinate-system)
 10. [Recipes for typical event patterns](#recipes-for-typical-event-patterns)
 11. [Saving and loading](#saving-and-loading)
-12. [Command line](#command-line)
-13. [Feedback](#feedback)
-14. [Keyboard shortcuts](#keyboard-shortcuts)
-15. [Limitations](#limitations)
-16. [Troubleshooting](#troubleshooting)
+12. [Record and replay](#record-and-replay)
+   - [Recording a run](#recording-a-run) · [Opening a recording](#opening-a-recording) ·
+     [RERUN](#sending-it-again-rerun) · [Analysis](#analysis) ·
+     [Command line](#recording-and-replaying-from-the-command-line)
+13. [Command line](#command-line)
+14. [Feedback](#feedback)
+15. [Keyboard shortcuts](#keyboard-shortcuts)
+16. [Limitations](#limitations)
+17. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -111,7 +115,7 @@ Versions before 0.5.2 do not have this feature: install 0.5.2 by hand once.
 | What | Installed application | Built from source |
 |---|---|---|
 | Plugins, autosave, embedded browser and downloaded updates | Windows: `%LOCALAPPDATA%\GenSynth`<br>Linux: `~/.local/share/gensynth`<br>macOS: `~/Library/Application Support/GenSynth` | `core/` |
-| Generated files (`OUTPUT_FILES_<date>`) | `~/GenSynth` in your user folder (on Windows, `C:\Users\<you>\GenSynth`) | `core/` |
+| Generated files (`OUTPUT_FILES_<date>`), recordings (`recordings`) and replayed files (`REPLAY_FILES_<date>`) | `~/GenSynth` in your user folder (on Windows, `C:\Users\<you>\GenSynth`) | `core/` |
 | Logs (`desktop.log` for the window, `cli.log` for the command line) | `logs` inside the data folder (first row) | `core/logs` |
 
 You can choose another folder for the generated files in **Settings → Save & Storage → Output
@@ -148,7 +152,7 @@ GenSynth includes two connectors, ready to use after installing: **File Output**
 
 | Area | What you find there |
 |---|---|
-| **Top bar** | Project name (a `*` means unsaved changes), status (**RUNNING** / **STOPPED**), **START** / **STOP**, **New**, **Load**, **Save**, **Save as**, **Connectors (N)** (catalog), **+** (import a plugin), **Feedback**, the version and the ⚙ **Settings** button. |
+| **Top bar** | Project name (a `*` means unsaved changes), status (**RUNNING** / **STOPPED**), **START** / **STOP**, **REC** ([record the run](#recording-a-run)), **New**, **Load**, **Replay** ([open a recording](#opening-a-recording)), **Save**, **Save as**, **Connectors (N)** (catalog), **+** (import a plugin), **Feedback**, the version and the ⚙ **Settings** button. |
 | **Resource bar** | Live metrics, see below. |
 | **Left panel – GROUPS & FLOWS** | Your groups and the flows inside them. **+ ADD** opens a menu with **Add Group** and **Add Flow**. Each flow shows its live **msg/s**, **sent** (messages delivered), **fails** (messages that could not be generated or sent) and, when above 0, **dropped** in amber (messages lost on purpose by [event loss](#event-loss)), plus chips with the variables its template uses. A locked group shows a lock icon. The footer shows how many groups are running (locked groups never count) and how many are locked. Below the groups, **OUTPUTS** lists every [output](#outputs) of the project. |
 | **Center** | The editor of the selected group, flow, output or variable, with a breadcrumb at the top. |
@@ -1713,7 +1717,8 @@ Clone the whole group to replicate a site with all its devices.
   project.
 - **Double-click a `.gsynth` file** (or use *Open with → GenSynth*) to open it in GenSynth, ready
   to edit and save. If GenSynth is already open, the project opens in that window, asking first
-  if there are unsaved changes.
+  if there are unsaved changes. A `.gsrec` file opens as a recording (see
+  [Record and replay](#opening-a-recording)).
 - A `*` next to the project name (and next to a group, flow or variable) means there are unsaved
   changes; GenSynth asks before closing or opening another project. Closing the window with
   unsaved changes shows **Close GenSynth**: **Save & Continue** saves and closes, **Discard
@@ -1724,6 +1729,142 @@ Clone the whole group to replicate a site with all its devices.
 
 ---
 
+## Record and replay
+
+GenSynth can **record** a run in a file and open that file later to read every message, **send
+it again** exactly as it was, at the original pace or faster, and **analyse** what was sent. Use
+it to repeat a test with the same data, to load a consumer with a known sequence, or to look at
+a run after it ends.
+
+### Recording a run
+
+![REC](docs-assets/user-guide/70-record-popover.png)
+
+1. Before **START**, click **REC** (next to START). Its panel proposes a file in the
+   `recordings` folder of the output folder, named after the project with the date and time
+   (`plant_2026-12-13_10-30-00.gsrec`). Change the path if you want (**Browse…** in the
+   window); a name that already exists gets `_2`, `_3`…
+2. Choose the **Messages to record**: **Sent**, **Failed** and **Dropped** (by default sent and
+   failed).
+3. Click **Record next run**. REC turns red: the next START (or **Start** of a group) records.
+
+While it records, REC shows the messages and the size of the file so far. **PAUSE** keeps the
+file open and **RESUME** goes on in the same file; **STOP** (or stopping the last running group)
+closes it. Each START with REC on writes a new file, so **Turn off** in the REC panel when you
+do not want to record more runs. REC is not kept when GenSynth closes.
+
+When the file is closed, the **Recording saved** line above the logs shows its name, its totals
+and size, with **Open in replay** and **Show in folder**.
+
+Every message is recorded with its order (`#`), time, tick, group, flow, output, result (and the
+reason of a failure), the exact text sent and the value of each variable. The settings of the
+groups, flows and outputs are recorded too, **without the passwords**: the replay asks for them.
+A message takes about 100-150 bytes in the file, so a long run at full speed makes a big file.
+
+### Opening a recording
+
+- **Replay** in the top bar (in the window, a file dialog; in the browser, type the full path of
+  the file), **Load** (it accepts `.gsrec` files too), **Open in replay** after recording, or a
+  double click on a `.gsrec` file.
+
+The recording replaces the editor; the project stays loaded behind it, and **Back to editor**
+returns to it. **START** is not available while a recording is open. **Open…** opens another
+recording.
+
+![Replay](docs-assets/user-guide/71-replay-feed.png)
+
+- **Left panel:** when it was recorded, its duration, messages (sent, failed and dropped) and
+  size; its **Outputs**; and its **Flows**. Untick a flow to hide its messages, leave it out of
+  the analysis and not send it again.
+- **Timeline:** the messages over time, the failed ones in red. The cyan band is the **range**
+  that RERUN sends: drag its edges, or drag across the bars for a new one.
+- **Feed:** every message, in order. **Columns** chooses what to show (`#`, timestamp, time since
+  the previous message, tick, group, flow, output, result and the message), **All results**
+  filters by result and **Find in messages** searches the text. It scrolls through millions of
+  messages, reading them as needed. Click a message to see its **Exact text sent** and its
+  **Variable values**, with **Range starts here** and **Range ends here**; Shift+click another
+  row to set the range between both.
+
+### Sending it again (RERUN)
+
+The bar above the timeline sends the messages of the range again, in their order and with the
+exact text recorded (dates inside the messages included), to copies of the recorded outputs:
+
+- **Speed:** **Original pace** times **×1**, **×10**, **×100**, **×1000** or **Max** (as fast
+  as the outputs take them), or **Fixed rate** in messages per second. Next to it, how long a pass
+  takes.
+- **Range:** from message `#` to `#`; **All** takes the whole recording.
+- **Repeat:** **Once**, **N times** or **Forever** (until **Stop**).
+- **Send:** which recorded results to send again (by default only **Sent**).
+
+**RERUN** starts; the pause button waits at the next message and resumes from it, and **Stop**
+ends the replay. Below the bar, the progress shows the pass, the message being sent, the
+messages per second, the sent and failed ones and where the files go; the timeline marks the
+message being sent. The range and the outputs cannot change while it runs.
+
+**Outputs:** the replay sends to the outputs recorded, with their settings. The pencil of an
+output changes them for the replay (for example another RabbitMQ queue or host) and asks for the
+password, which was not recorded (**Password needed** marks the outputs that need it; RERUN asks
+for it before starting). These changes are kept until the recording is closed and are never
+written anywhere. File Output writes in a new `REPLAY_FILES_<date>` folder inside the output
+folder, every pass in the same file: sending a whole recording of a File Output makes the same
+file, byte for byte.
+
+A message that the destination rejects counts as failed and the replay goes on; an output that
+cannot open (a broker that is not running) stops the replay with the reason. Closing the
+recording, or opening another one, stops the replay.
+
+### Analysis
+
+![Analysis](docs-assets/user-guide/72-replay-analysis.png)
+
+The **Analysis** tab, next to **Feed**, sums up the messages of the **Whole recording** or of the
+**Replay range**, for the flows ticked (the chips above also tick and untick them):
+
+- **Messages**, **Average rate** (and the peak), **Failed** (share and outputs) and the flows
+  and outputs.
+- **Messages per second:** one line per flow over time, and the failed ones dashed in red.
+- **Variable over time:** the average of a number variable in each interval, with a band from
+  the lowest to the highest value, and its lowest, average and highest values.
+- **Distribution of values:** a histogram for numbers; for lists, booleans and texts, how many
+  times each value was sent (the 20 most frequent, the rest as *other values*).
+- **Routes:** the points of a point variable, on the map for latitude and longitude, or on a plane
+  for x and y. Each flow has its colour and a ring where its route starts; the slider shows the
+  routes up to a share of the messages.
+
+Each flow keeps its colour in every chart. Dates, and texts with more than 50 different values,
+are not charted. With millions of messages the analysis takes a few seconds.
+
+### Recording and replaying from the command line
+
+Both editions of the [command line](#command-line) record and replay too:
+
+```text
+gensynth> start plant.gsynth --record
+[1] Started 'plant.gsynth' (1 groups, 2 flows)
+    Output folder: /home/me/GenSynth/OUTPUT_FILES_2026_12_13_10_30_00_sim1
+    Recording to: /home/me/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec
+gensynth> stop 1
+[1] Stopped 'plant.gsynth' after 00:01:12: 288 messages sent, 0 errors
+    Recording saved: /home/me/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec (288 messages)
+gensynth> replay ~/GenSynth/recordings/plant_2026-12-13_10-30-00.gsrec --speed 10 --repeat 3
+Password of output 'queue' (password): ****
+Replay started 'plant_2026-12-13_10-30-00.gsrec': messages #1 to #288, original pace x10, 3 times
+    Output folder: /home/me/GenSynth/REPLAY_FILES_2026_12_13_10_32_00
+    Type 'replay' to see the progress, 'replay stop' to stop it.
+```
+
+- `start <file.gsynth> --record [file.gsrec]` records that run (in the `recordings` folder of the
+  output folder when no file is given), and `--record-results sent,failed,dropped` chooses the
+  messages (by default sent and failed).
+- `replay <file.gsrec>` sends every recorded message again, in the background, to its outputs:
+  `--speed <times>` (`2`, `x10`…) or `--speed max`, or `--rate <msg/s>`; `--from <n>` and
+  `--to <n>` for a range; `--repeat <n>` or `--repeat forever`. The passwords that were not
+  recorded are asked in the console, without showing them.
+- `replay` shows the progress and `replay stop` stops it. Only one replay runs at a time.
+
+---
+
 ## Command line
 
 The `gensynth` command runs `.gsynth` projects from a terminal, without opening the window. Type
@@ -1731,7 +1872,7 @@ The `gensynth` command runs `.gsynth` projects from a terminal, without opening 
 
 ```text
 $ gensynth
-GenSynth 0.6.2 command line. Type 'help' for the list of commands.
+GenSynth 0.7.0 command line. Type 'help' for the list of commands.
 gensynth> see plant.gsynth
 plant.gsynth
 +-- Tick: every 250 ms
@@ -1758,6 +1899,8 @@ Bye.
 | Command | What it does |
 |---|---|
 | `start <file.gsynth>` / `start <id>` | Starts every group of the project. Relative paths start at the current folder; `~` is your user folder; quote paths with spaces. With the id of a stopped simulation, starts that file again. |
+| `start <file.gsynth> --record [file.gsrec]` | Also records the run in a file, to replay it (see [Record and replay](#recording-and-replaying-from-the-command-line)). `--record-results` chooses the messages: `sent`, `failed`, `dropped` (by default `sent,failed`). `stop` closes the file and shows where it is. |
+| `replay <file.gsrec>` / `replay` / `replay stop` | Sends the messages of a recording again, in the background, with `--speed`, `--rate`, `--from`, `--to` and `--repeat`; without a file, shows its progress; `stop` stops it. |
 | `edit <file.gsynth>` / `edit new` | Opens the project, or a new one, in the GenSynth window to edit it (see below). Not in the [CLI edition](#cli-edition). |
 | `see <file.gsynth>` | Shows what a project contains without running it: the tick (and *Groups run: sequential* when the groups run one after another), the groups (with their start delay, if any), their flows with the connector (name and version) and the variables each flow sends, as a tree. Below, it lists the problems that would stop it from starting. |
 | `stop <id>` / `stop all` | Stops that simulation, or every running one, and closes its connectors. |
@@ -1782,7 +1925,7 @@ Press **Tab** to complete what you are typing, as in any terminal:
   the closest command); after `stop`, `tick` or `metrics`, it offers the ids with their file
   names (and `all` where it is accepted); after `start`, also the ids of the stopped simulations;
   after `tick <id>`, `fast`; after `plugins`, `add` and `remove`, then the files (`.jar` in
-  green) or the ids of the imported plugins; after `output`, the folders and `default`.
+  green) or the ids of the imported plugins; after `output`, the folders and `default`; after `replay`, the files (`.gsrec` in green) and `stop`, and after its options, `max` (`--speed`) or `forever` (`--repeat`).
 - The up and down arrows bring back the commands of the session and `Ctrl + C` clears the line
   you are typing.
 

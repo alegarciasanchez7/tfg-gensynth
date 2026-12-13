@@ -15,6 +15,8 @@ other destination. It lets you test consumers, dashboards and data pipelines wit
 - **Precise pacing**: a global clock sets how often each flow sends.
 - **Live metrics**: messages per second, deliveries and failures for every flow.
 - **Ready-made destinations**: files (JSON, text, XML, CSV) and RabbitMQ are included.
+- **Record and replay**: record a run in a `.gsrec` file, then read its messages, send them again
+  at the original pace or faster, and chart what was sent.
 - **Extensible**: other destinations are added as connector plugins.
 
 ## Installation
@@ -39,7 +41,8 @@ how to use the application.
 
 To run projects without opening the window, type `gensynth` in a terminal: see
 [Command line](USER_GUIDE.md#command-line). It also imports connector plugins with
-`plugins add <file.jar>` and chooses where the generated files go with `output <folder>`.
+`plugins add <file.jar>`, chooses where the generated files go with `output <folder>`, and records
+(`start <file> --record`) and replays (`replay <file.gsrec>`) runs.
 
 **CLI edition.** For servers or computers without a desktop, each release also includes
 `GenSynth-cli-installer-<version>` (`.msi`, `.deb`, `.rpm` and `.pkg` for macOS). It installs only
